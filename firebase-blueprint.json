@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated student, lecturer, or admin profile and learning state",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "university": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "course": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "semester": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "role": { "type": "string", "enum": ["student", "lecturer", "admin"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "streakDays": { "type": "number" },
+        "learningHours": { "type": "number" },
+        "completedChapters": { "type": "array" },
+        "bookmarkedNotes": { "type": "array" },
+        "bookmarkedComponents": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "studentId", "course", "semester", "role", "streakDays", "learningHours", "completedChapters", "bookmarkedNotes", "bookmarkedComponents", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII student leaderboard ranking entry",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "university": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "course": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "xp": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "quizzesCompleted": { "type": "number" },
+        "avgQuizScore": { "type": "number" },
+        "problemsSolved": { "type": "number" },
+        "inspectionsCompleted": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "badges": { "type": "array" },
+        "weeklyXp": { "type": "number" },
+        "monthlyXp": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "studentId", "course", "xp", "totalMarks", "quizzesCompleted", "avgQuizScore", "problemsSolved", "inspectionsCompleted", "badges", "weeklyXp", "monthlyXp", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Recorded student quiz or examination attempt used for analytics and weakness analysis",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quizTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "score": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "timeTakenSec": { "type": "number" },
+        "weakTopics": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "quizId", "quizTitle", "category", "difficulty", "score", "totalMarks", "percentage", "timeTakenSec", "weakTopics", "createdAt"]
+    },
+    "ProblemAttempt": {
+      "title": "ProblemAttempt",
+      "description": "Recorded engineering problem-solving attempt for weakness analysis",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "problemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "isCorrect": { "type": "boolean" },
+        "submittedAnswer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "problemId", "category", "difficulty", "isCorrect", "submittedAnswer", "createdAt"]
+    },
+    "InspectionReport": {
+      "title": "InspectionReport",
+      "description": "Simulated educational engine inspection report",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "engineModel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "marksAwarded": { "type": "number" },
+        "defectsIdentified": { "type": "number" },
+        "totalItems": { "type": "number" },
+        "observations": { "type": "string", "maxLength": 2000 },
+        "overallAssessment": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentName", "engineModel", "category", "marksAwarded", "defectsIdentified", "totalItems", "observations", "overallAssessment", "createdAt"]
+    },
+    "CustomChapter": {
+      "title": "CustomChapter",
+      "description": "Lecturer or admin authored digital study chapter",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "objectives": { "type": "array" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "verifiedAgainstSyllabus": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "title", "category", "objectives", "summary", "verifiedAgainstSyllabus", "createdAt", "updatedAt"]
+    },
+    "CustomQuiz": {
+      "title": "CustomQuiz",
+      "description": "Lecturer or admin authored quiz question item",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "timeLimitMin": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "title", "category", "difficulty", "timeLimitMin", "createdAt"]
+    },
+    "ForumPost": {
+      "title": "ForumPost",
+      "description": "Academic discussion thread or lecturer announcement",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "authorRole": { "type": "string", "enum": ["student", "lecturer", "admin"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isAnnouncement": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorRole", "title", "body", "category", "isAnnouncement", "createdAt"]
+    },
+    "PlannerTask": {
+      "title": "PlannerTask",
+      "description": "Student revision planner task",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dueDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "targetMinutes": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "dueDate", "targetMinutes", "completed", "createdAt"]
+    },
+    "RoleGrant": {
+      "title": "RoleGrant",
+      "description": "Trusted admin or lecturer role assignment record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "FriendConnection": {
+      "title": "FriendConnection",
+      "description": "Peer-to-peer study connection between two students (typically from the same Malaysian IPTA or course)",
+      "type": "object",
+      "properties": {
+        "users": { "type": "array" },
+        "requesterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requesterUniversity": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "recipientUniversity": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "requesterCourse": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientCourse": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "studyNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "users", "requesterId", "recipientId",
+        "requesterName", "recipientName",
+        "requesterUniversity", "recipientUniversity",
+        "requesterCourse", "recipientCourse",
+        "status", "studyNote", "createdAt", "updatedAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Direct text message between a student and lecturer or peer",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 3, "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participants": { "type": "array" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["student", "lecturer", "admin"] },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "threadId", "participants", "senderId", "senderName",
+        "senderRole", "recipientId", "recipientName", "body", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and academic state"
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public student leaderboard summary without PII"
+    },
+    "/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Student quiz attempts for analytics and weakness analysis"
+    },
+    "/problemAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ProblemAttempt" },
+      "description": "Student engineering problem attempts for weakness analysis"
+    },
+    "/inspectionReports/{reportId}": {
+      "schema": { "$ref": "#/entities/InspectionReport" },
+      "description": "Simulated educational engine inspection reports"
+    },
+    "/customChapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/CustomChapter" },
+      "description": "Lecturer/Admin authored chapter notes"
+    },
+    "/customQuizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/CustomQuiz" },
+      "description": "Lecturer/Admin authored custom quiz sets"
+    },
+    "/forumPosts/{postId}": {
+      "schema": { "$ref": "#/entities/ForumPost" },
+      "description": "Discussion forum threads and lecturer announcements"
+    },
+    "/plannerTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PlannerTask" },
+      "description": "Student revision planner tasks"
+    },
+    "/friendConnections/{connectionId}": {
+      "schema": { "$ref": "#/entities/FriendConnection" },
+      "description": "Peer friend requests and accepted study connections"
+    },
+    "/directMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Direct text messages between students and lecturers"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Trusted admin role grants"
+    },
+    "/lecturers/{userId}": {
+      "schema": { "$ref": "#/entities/RoleGrant" },
+      "description": "Trusted lecturer role grants"
+    }
+  }
+}
