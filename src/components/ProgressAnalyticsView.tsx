@@ -8,15 +8,37 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { Award, BookOpen, CheckCircle2, Sparkles, ArrowRight } from 'lucide-react';
+import { Activity, ArrowRight, Award, BookOpen, Calendar, Eye, Layers, Sparkles } from 'lucide-react';
 import {
   Chapter,
   InspectionReport,
   ProblemAttempt,
   QuizAttempt,
   UserProfile,
+  ViewId,
 } from '../types/aerolearn';
 import { computeTopicMetrics, computeUserStats } from '../lib/analytics';
+import { CareerRankEvaluation } from '../types/careerRank';
+import { CareerRankCard } from './career/CareerRankCard';
+import { ChallengeStatus, GamificationSnapshot } from '../types/gamification';
+import {
+  AchievementsShowcase,
+  ChallengesPanel,
+  LevelProgressCard,
+  XpActivityFeed,
+} from './gamification';
+import { CertificateCatalogItem } from '../types/certificates';
+import { ProgressCertificatesSection } from './certificates';
+import { useReducedMotion } from 'motion/react';
+import {
+  AeroAnimatedNumber,
+  AeroButton,
+  AeroPageHeader,
+  AeroPanel,
+  AeroSectionHeader,
+  AeroStaggerGroup,
+  AeroStaggerItem,
+} from './ui';
 
 interface ProgressAnalyticsViewProps {
   profile: UserProfile;
@@ -25,8 +47,24 @@ interface ProgressAnalyticsViewProps {
   problemAttempts: ProblemAttempt[];
   inspectionReports: InspectionReport[];
   onOpenChapter: (id: string) => void;
-  onOpenWeaknessAnalysis: () => void;
+  onOpenWeaknessAnalysis?: () => void;
+  onOpenAiTutor?: () => void;
+  careerRank?: CareerRankEvaluation | null;
+  gamification?: GamificationSnapshot | null;
+  onClaimChallenge?: (challenge: ChallengeStatus) => void;
+  onNavigate?: (view: ViewId) => void;
+  recentXpDelta?: number;
+  certificateCatalog?: CertificateCatalogItem[];
+  onPreviewCertificate?: (item: CertificateCatalogItem) => void;
 }
+
+const CHART_TOOLTIP_STYLE: React.CSSProperties = {
+  backgroundColor: '#0B192C',
+  border: '1px solid #1E3352',
+  borderRadius: '10px',
+  color: '#F8FAFC',
+  fontSize: '12px',
+};
 
 export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   profile,
@@ -36,6 +74,14 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   inspectionReports,
   onOpenChapter,
   onOpenWeaknessAnalysis,
+  onOpenAiTutor,
+  careerRank,
+  gamification,
+  onClaimChallenge,
+  onNavigate,
+  recentXpDelta = 0,
+  certificateCatalog = [],
+  onPreviewCertificate,
 }) => {
   const stats = useMemo(
     () =>
@@ -54,122 +100,201 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
     [quizAttempts, problemAttempts]
   );
 
+  const prefersReducedMotion = useReducedMotion();
   const weakest = topicMetrics[0];
   const strongest = [...topicMetrics].sort((a, b) => b.combinedAccuracy - a.combinedAccuracy)[0];
+  const handleTutorAction = onOpenAiTutor ?? onOpenWeaknessAnalysis;
 
-  const handlePrintCertificate = (title: string) => {
-    const win = window.open('', '_blank', 'width=840,height=600');
-    if (!win) {
-      window.print();
-      return;
-    }
-    win.document.write(`
-      <html>
-        <head><title>AEROLEARN Achievement Certificate</title></head>
-        <body style="font-family: system-ui, sans-serif; padding: 48px; text-align: center; border: 8px solid #0B192C; margin: 24px;">
-          <div style="font-size: 13px; letter-spacing: 2px; color: #0284C7; font-weight: 700;">AEROLEARN — AIRCRAFT ENGINEERING ACADEMY</div>
-          <h1 style="margin: 24px 0 8px; color: #0F172A;">Certificate of Academic Achievement</h1>
-          <p style="color: #475569;">Presented to</p>
-          <h2 style="font-size: 28px; color: #0B192C; margin: 8px 0;">${profile.fullName} (${profile.studentId})</h2>
-          <p style="color: #334155; max-width: 520px; margin: 16px auto;">For completing <strong>${title}</strong> in ${profile.course}.</p>
-          <p style="font-size: 12px; color: #64748B; margin-top: 40px;">Academic training milestone certificate · Educational platform record only (not an aviation regulatory license).</p>
-        </body>
-      </html>
-    `);
-    win.document.close();
-    win.print();
-  };
+  const unlockedCertificates = useMemo(
+    () => certificateCatalog.filter((c) => c.unlocked && c.issuedRecord),
+    [certificateCatalog]
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Personal Progress &amp; Performance Analytics
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Comprehensive breakdown of marks, quiz trends, problem-solving accuracy, inspection scores, and earned certificates.
-          </p>
-        </div>
-
-        <button
-          onClick={onOpenWeaknessAnalysis}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-[#0B192C] text-white rounded-xl hover:bg-slate-800 cursor-pointer shrink-0"
-        >
-          <Sparkles className="w-4 h-4 text-amber-400" />
-          Open AI Weakness Analysis
-        </button>
-      </div>
+      <AeroPageHeader
+        theme="profile"
+        eyebrow="Performance Telemetry"
+        title="Personal Progress & Performance Analytics"
+        description="Comprehensive breakdown of marks, quiz trends, problem-solving accuracy, inspection scores, and earned certificates."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenWeaknessAnalysis && (
+              <AeroButton
+                variant="secondary"
+                size="sm"
+                onClick={onOpenWeaknessAnalysis}
+                leftIcon={<Activity className="w-3.5 h-3.5" />}
+              >
+                Weakness Analysis
+              </AeroButton>
+            )}
+            {onNavigate && (
+              <>
+                <AeroButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('study-planner')}
+                  leftIcon={<Calendar className="w-3.5 h-3.5" />}
+                >
+                  Study Planner
+                </AeroButton>
+                <AeroButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onNavigate('flashcards-glossary')}
+                  leftIcon={<Layers className="w-3.5 h-3.5" />}
+                >
+                  Flashcards & Glossary
+                </AeroButton>
+              </>
+            )}
+            {handleTutorAction && (
+              <AeroButton
+                variant="accent"
+                size="sm"
+                onClick={handleTutorAction}
+                leftIcon={<Sparkles className="w-4 h-4" />}
+              >
+                Ask AI Study Tutor
+              </AeroButton>
+            )}
+          </div>
+        }
+      />
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <AeroStaggerGroup className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
-          { label: 'Total Marks', value: stats.totalMarks },
-          { label: 'Average Quiz', value: `${stats.avgQuizScore}%` },
-          { label: 'Chapters Done', value: `${profile.completedChapters.length}/${chapters.length}` },
-          { label: 'Problem Accuracy', value: `${stats.problemAccuracy}%` },
-          { label: 'Inspections', value: stats.inspectionsCompleted },
-          { label: 'Learning Hours', value: `${profile.learningHours}h` },
+          { label: 'Total Marks', node: <AeroAnimatedNumber value={stats.totalMarks} /> },
+          {
+            label: 'Average Quiz',
+            node: <AeroAnimatedNumber value={stats.avgQuizScore} format={(n) => `${Math.round(n)}%`} />,
+          },
+          {
+            label: 'Chapters Done',
+            node: (
+              <>
+                <AeroAnimatedNumber value={profile.completedChapters.length} />/{chapters.length}
+              </>
+            ),
+          },
+          {
+            label: 'Problem Accuracy',
+            node: (
+              <AeroAnimatedNumber value={stats.problemAccuracy} format={(n) => `${Math.round(n)}%`} />
+            ),
+          },
+          {
+            label: 'Inspections',
+            node: <AeroAnimatedNumber value={stats.inspectionsCompleted} />,
+          },
+          {
+            label: 'Learning Hours',
+            node: (
+              <AeroAnimatedNumber
+                value={profile.learningHours}
+                format={(n) => `${Math.round(n)}h`}
+              />
+            ),
+          },
         ].map((kpi) => (
-          <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="text-xs text-slate-500">{kpi.label}</div>
-            <div className="text-xl font-display font-semibold text-slate-900 mt-1 tabular-nums">
-              {kpi.value}
-            </div>
-          </div>
+          <AeroStaggerItem key={kpi.label}>
+            <AeroPanel padding="compact" className="h-full">
+              <div className="text-xs text-[var(--aero-text-muted)]">{kpi.label}</div>
+              <div className="text-xl font-display font-semibold text-[var(--aero-text-primary)] mt-1 tabular-nums">
+                {kpi.node}
+              </div>
+            </AeroPanel>
+          </AeroStaggerItem>
         ))}
-      </div>
+      </AeroStaggerGroup>
 
-      {/* AI Recommendation Strip */}
-      <div className="bg-sky-50 border border-sky-200 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Student XP Level Progression & 1-50 Milestone Roadmap (Separate from Career Rank) */}
+      {gamification && (
+        <LevelProgressCard
+          snapshot={gamification}
+          variant="detailed"
+          recentXpDelta={recentXpDelta}
+        />
+      )}
+
+      {/* Aviation Career Rank Progression & Evidence Breakdown */}
+      {careerRank && <CareerRankCard evaluation={careerRank} variant="detailed" />}
+
+      {/* Recommendation Strip */}
+      <div
+        className="rounded-[var(--aero-radius-xl)] bg-gradient-to-r from-[#121A26] via-[#13222E] to-[#112425] border border-teal-500/35 p-5 text-white aero-blueprint-grid flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-[var(--aero-shadow-md)]"
+      >
         <div className="space-y-1">
-          <div className="text-xs font-semibold text-sky-800 flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4" />
+          <div className="text-xs font-semibold text-teal-300 flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4 text-amber-400" />
             Automated Performance Recommendation
           </div>
-          <p className="text-sm text-slate-800">
+          <p className="text-sm text-slate-200 leading-relaxed">
             {strongest && weakest && strongest.topic !== weakest.topic
-              ? `You are performing well in ${strongest.topic} (${strongest.combinedAccuracy}%) but need more practice in ${weakest.topic} (${weakest.combinedAccuracy}%).`
+              ? `You are performing well in ${strongest.topic} (${strongest.combinedAccuracy}%) and can strengthen ${weakest.topic} (${weakest.combinedAccuracy}%) with guided practice.`
               : 'Keep completing quizzes and engineering calculations across subjects to build your diagnostic profile.'}
           </p>
         </div>
-        <button
-          onClick={onOpenWeaknessAnalysis}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700 shrink-0 cursor-pointer"
-        >
-          View Remedial Plan
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        {handleTutorAction && (
+          <AeroButton
+            variant="accent"
+            onClick={handleTutorAction}
+            rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
+          >
+            Practice with AI Tutor
+          </AeroButton>
+        )}
       </div>
 
       {/* Charts + Bookmarks */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5">
-          <h2 className="text-base font-semibold text-slate-900 mb-4">
-            Subject Mastery Comparison
-          </h2>
+        <AeroPanel className="lg:col-span-7 space-y-4">
+          <AeroSectionHeader title="Subject Mastery Comparison" />
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topicMetrics}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis dataKey="topic" tick={{ fontSize: 10 }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
-                <Tooltip />
-                <Bar dataKey="quizAccuracy" name="Quiz %" fill="#0284C7" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="problemAccuracy" name="Problem %" fill="#D97706" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--aero-border)" />
+                <XAxis dataKey="topic" tick={{ fontSize: 10, fill: 'var(--aero-text-muted)' }} />
+                <YAxis
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11, fill: 'var(--aero-text-muted)' }}
+                  unit="%"
+                />
+                <Tooltip
+                  contentStyle={CHART_TOOLTIP_STYLE}
+                  itemStyle={{ color: '#F1F5F9' }}
+                  labelStyle={{ color: '#7DD3FC', fontWeight: 600 }}
+                />
+                <Bar
+                  dataKey="quizAccuracy"
+                  name="Quiz %"
+                  fill="#0284C7"
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={!prefersReducedMotion}
+                />
+                <Bar
+                  dataKey="problemAccuracy"
+                  name="Problem %"
+                  fill="#D97706"
+                  radius={[4, 4, 0, 0]}
+                  isAnimationActive={!prefersReducedMotion}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </AeroPanel>
 
         {/* Bookmarked Notes & Certificates */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 space-y-5">
+        <AeroPanel className="lg:col-span-5 space-y-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-900 mb-2">
-              Bookmarked Study Chapters ({profile.bookmarkedNotes.length})
-            </h2>
+            <AeroSectionHeader
+              title={`Bookmarked Study Chapters (${profile.bookmarkedNotes.length})`}
+              className="mb-3"
+            />
             {profile.bookmarkedNotes.length === 0 ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[var(--aero-text-muted)]">
                 Bookmark any chapter in Chapter Notes for quick revision access here.
               </p>
             ) : (
@@ -180,13 +305,14 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
                   return (
                     <button
                       key={id}
+                      type="button"
                       onClick={() => onOpenChapter(id)}
-                      className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-sky-400 text-xs flex items-center justify-between cursor-pointer"
+                      className="w-full text-left px-3 py-2.5 rounded-[var(--aero-radius-md)] bg-[var(--aero-surface-subtle)] border border-[var(--aero-border)] hover:border-[var(--aero-secondary)] hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 text-xs flex items-center justify-between gap-2 aero-transition cursor-pointer"
                     >
-                      <span className="font-medium text-slate-900 truncate">
+                      <span className="font-medium text-[var(--aero-text-primary)] truncate">
                         {ch.number}: {ch.title}
                       </span>
-                      <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <BookOpen className="w-3.5 h-3.5 text-[var(--aero-secondary)] shrink-0" />
                     </button>
                   );
                 })}
@@ -194,39 +320,81 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
             )}
           </div>
 
-          <div className="pt-4 border-t border-slate-100">
-            <h2 className="text-base font-semibold text-slate-900 mb-2">
-              Certificates &amp; Milestones
-            </h2>
+          <div className="pt-4 border-t border-[var(--aero-border)]">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <AeroSectionHeader title="Earned Credentials" />
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('certificates')}
+                  className="text-xs font-semibold text-[var(--aero-accent-text)] hover:underline cursor-pointer shrink-0"
+                >
+                  Open Gallery
+                </button>
+              )}
+            </div>
             <div className="space-y-2">
-              {stats.badges.length > 0 ? (
-                stats.badges.map((b) => (
+              {unlockedCertificates.length > 0 ? (
+                unlockedCertificates.slice(0, 4).map((cert) => (
                   <div
-                    key={b}
-                    className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                    key={cert.issuedRecord!.certificateId}
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-[var(--aero-radius-md)] bg-[var(--aero-surface-subtle)] border border-[var(--aero-border)] text-xs"
                   >
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-900">
-                      <Award className="w-4 h-4 text-amber-500" />
-                      {b}
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--aero-text-primary)] truncate">
+                      <Award className="w-4 h-4 text-[var(--aero-highlight)] shrink-0" />
+                      <span className="truncate">{cert.achievement.title}</span>
                     </span>
-                    <button
-                      onClick={() => handlePrintCertificate(b)}
-                      className="text-sky-700 hover:underline cursor-pointer"
-                    >
-                      Print Certificate
-                    </button>
+                    {onPreviewCertificate && (
+                      <button
+                        type="button"
+                        onClick={() => onPreviewCertificate(cert)}
+                        className="inline-flex items-center gap-1 text-[var(--aero-accent-text)] font-medium hover:underline cursor-pointer shrink-0"
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        Preview
+                      </button>
+                    )}
                   </div>
                 ))
               ) : (
-                <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-slate-400" />
-                  Complete quizzes and chapters to unlock achievement certificates.
+                <div className="text-xs text-[var(--aero-text-muted)]">
+                  Complete quizzes, chapters, problems, or inspections to earn digital certificates.
                 </div>
               )}
             </div>
           </div>
-        </div>
+        </AeroPanel>
       </div>
+
+      {/* Digital Certificates & Earned Tiers */}
+      {certificateCatalog.length > 0 && onPreviewCertificate && onNavigate && (
+        <ProgressCertificatesSection
+          catalog={certificateCatalog}
+          onPreviewCertificate={onPreviewCertificate}
+          onOpenGallery={() => onNavigate('certificates')}
+        />
+      )}
+
+      {/* Challenges, Full Achievement Showcase & Verified XP Activity Ledger */}
+      {gamification && onClaimChallenge && onNavigate && (
+        <ChallengesPanel
+          snapshot={gamification}
+          onClaimChallenge={onClaimChallenge}
+          onNavigateModule={onNavigate}
+        />
+      )}
+
+      {gamification && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-8">
+            <AchievementsShowcase snapshot={gamification} />
+          </div>
+          <div className="xl:col-span-4">
+            <XpActivityFeed events={gamification.recentXpEvents} maxItems={10} />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+

@@ -21,15 +21,24 @@ import {
 import { ENGINE_MODELS } from '../data/curriculum';
 import {
   buildEngineProcessVisuals,
-  createAcousticLinerTexture,
-  createEngineCowlTexture,
-  createInconelExhaustTexture,
-  createSpinnerSwirlTexture,
-  createSweptFanBladeGeometry,
   ENGINE_PROCESS_SPECS,
   RepairEngineType,
 } from '../lib/repairBayScene';
-import { EngineCategory, EngineComponentSpec, EngineModelSpec } from '../types/aerolearn';
+import { buildProceduralComponentMesh } from '../lib/three/engineComponents';
+import { EngineCategory, EngineModelSpec } from '../types/aerolearn';
+import { aeroAudio } from '../lib/audio';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AERO_MOTION } from '../design-system/tokens';
+import {
+  AeroButton,
+  AeroIconButton,
+  AeroMetadataLine,
+  AeroPageHeader,
+  AeroPanel,
+  AeroReveal,
+  AeroSectionHeader,
+  AeroTabs,
+} from './ui';
 
 function categoryToProcessType(cat: EngineCategory): RepairEngineType {
   if (cat === 'Turbojet Engine') return 'turbojet';
@@ -43,6 +52,7 @@ interface EngineLabViewProps {
   bookmarkedComponents: string[];
   onToggleBookmarkComponent: (compId: string) => void;
   onAwardLabXp?: (label: string) => void;
+  initialEngineId?: string;
 }
 
 const CATEGORIES: ('All' | EngineCategory)[] = [
@@ -56,349 +66,37 @@ const CATEGORIES: ('All' | EngineCategory)[] = [
 
 const _vec3 = new THREE.Vector3();
 
-function buildProceduralComponentMesh(
-  comp: EngineComponentSpec,
-  engine: EngineModelSpec,
-  sectionCut: boolean
-): THREE.Group {
-  const group = new THREE.Group();
-  group.name = comp.id;
-  group.userData.componentId = comp.id;
-
-  const brushedMetal = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(comp.colorHex),
-    metalness: 0.88,
-    roughness: 0.24,
-  });
-
-  const darkAlloy = new THREE.MeshStandardMaterial({
-    color: 0x1a222d,
-    metalness: 0.84,
-    roughness: 0.36,
-  });
-
-  const warmCombustor = new THREE.MeshStandardMaterial({
-    color: 0x9a5b38,
-    emissive: 0x451a03,
-    emissiveIntensity: 0.26,
-    metalness: 0.68,
-    roughness: 0.38,
-  });
-
-  const casingMat = new THREE.MeshStandardMaterial({
-    map: createEngineCowlTexture(4),
-    metalness: 0.72,
-    roughness: 0.36,
-    side: THREE.DoubleSide,
-  });
-
-  const phiLength = sectionCut ? Math.PI * 1.15 : Math.PI * 2;
-  const phiStart = sectionCut ? Math.PI * 0.45 : 0;
-
-  switch (comp.partType) {
-    case 'fan': {
-      // Swirled matte-charcoal spinner cone
-      const spinnerGeo = new THREE.ConeGeometry(0.32, 0.68, 32);
-      spinnerGeo.rotateZ(Math.PI / 2);
-      const spinnerMat = new THREE.MeshStandardMaterial({
-        map: createSpinnerSwirlTexture(4),
-        metalness: 0.52,
-        roughness: 0.32,
-      });
-      const spinner = new THREE.Mesh(spinnerGeo, spinnerMat);
-      spinner.position.x = -2.15;
-      group.add(spinner);
-
-      // Hub disk
-      const hubGeo = new THREE.CylinderGeometry(0.34, 0.36, 0.28, 32);
-      hubGeo.rotateZ(Math.PI / 2);
-      const hub = new THREE.Mesh(hubGeo, brushedMetal);
-      hub.position.x = -1.78;
-      group.add(hub);
-
-      // Swept wide-chord titanium fan blades
-      const bladeCount = engine.id === 'ge90-115b' ? 22 : 20;
-      const bladeGeo = createSweptFanBladeGeometry();
-      for (let i = 0; i < bladeCount; i++) {
-        const angle = (i / bladeCount) * Math.PI * 2;
-        const blade = new THREE.Mesh(bladeGeo, brushedMetal);
-        blade.position.set(-1.78, Math.cos(angle) * 0.73, Math.sin(angle) * 0.73);
-        blade.rotation.x = angle;
-        blade.rotation.y = 0.36;
-        group.add(blade);
-      }
-
-      // Outer fan cowl + inner perforated acoustic liner + polished anti-ice lip
-      const cowlGeo = new THREE.CylinderGeometry(1.22, 1.24, 1.05, 40, 1, true, phiStart, phiLength);
-      cowlGeo.rotateZ(Math.PI / 2);
-      const cowl = new THREE.Mesh(cowlGeo, casingMat);
-      cowl.position.x = -1.72;
-      group.add(cowl);
-
-      const linerGeo = new THREE.CylinderGeometry(1.18, 1.2, 1.03, 40, 1, true, phiStart, phiLength);
-      linerGeo.rotateZ(Math.PI / 2);
-      const linerMat = new THREE.MeshStandardMaterial({
-        map: createAcousticLinerTexture(4),
-        roughness: 0.78,
-        metalness: 0.16,
-        side: THREE.BackSide,
-      });
-      const liner = new THREE.Mesh(linerGeo, linerMat);
-      liner.position.x = -1.72;
-      group.add(liner);
-
-      const lipGeo = new THREE.TorusGeometry(1.22, 0.045, 14, 48, sectionCut ? Math.PI * 1.15 : Math.PI * 2);
-      const lip = new THREE.Mesh(
-        lipGeo,
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.96, roughness: 0.14 })
-      );
-      lip.rotation.y = Math.PI / 2;
-      if (sectionCut) lip.rotation.x = -Math.PI * 0.08;
-      lip.position.x = -2.24;
-      group.add(lip);
-
-      group.userData.spinAxis = 'x';
-      break;
-    }
-
-    case 'compressor': {
-      const stages = 6;
-      for (let s = 0; s < stages; s++) {
-        const radius = 0.72 - s * 0.045;
-        const xPos = -1.05 + s * 0.24;
-        const diskGeo = new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, 0.12, 24);
-        diskGeo.rotateZ(Math.PI / 2);
-        const disk = new THREE.Mesh(diskGeo, darkAlloy);
-        disk.position.x = xPos;
-        group.add(disk);
-
-        const blades = 16;
-        const bladeGeo = new THREE.BoxGeometry(0.04, radius * 0.45, 0.08);
-        for (let b = 0; b < blades; b++) {
-          const ang = (b / blades) * Math.PI * 2;
-          const bl = new THREE.Mesh(bladeGeo, brushedMetal);
-          bl.position.set(xPos, Math.cos(ang) * radius * 0.78, Math.sin(ang) * radius * 0.78);
-          bl.rotation.x = ang;
-          bl.rotation.y = 0.25;
-          group.add(bl);
-        }
-      }
-
-      const compCaseGeo = new THREE.CylinderGeometry(0.76, 0.56, 1.42, 32, 1, true, phiStart, phiLength);
-      compCaseGeo.rotateZ(Math.PI / 2);
-      const compCase = new THREE.Mesh(compCaseGeo, casingMat);
-      compCase.position.x = -0.45;
-      group.add(compCase);
-      group.userData.spinAxis = 'x';
-      break;
-    }
-
-    case 'combustor': {
-      const innerGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.86, 28, 1, true);
-      innerGeo.rotateZ(Math.PI / 2);
-      const inner = new THREE.Mesh(innerGeo, darkAlloy);
-      inner.position.x = 0.58;
-      group.add(inner);
-
-      const linerGeo = new THREE.CylinderGeometry(0.52, 0.54, 0.82, 32, 1, true, phiStart, phiLength);
-      linerGeo.rotateZ(Math.PI / 2);
-      const liner = new THREE.Mesh(linerGeo, warmCombustor);
-      liner.position.x = 0.58;
-      group.add(liner);
-
-      // Fuel nozzle manifold bosses
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        if (sectionCut && Math.sin(ang) > 0.25) continue;
-        const nozzleGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.22, 10);
-        const noz = new THREE.Mesh(nozzleGeo, brushedMetal);
-        noz.position.set(0.24, Math.cos(ang) * 0.54, Math.sin(ang) * 0.54);
-        noz.rotation.z = ang;
-        group.add(noz);
-      }
-      break;
-    }
-
-    case 'turbine': {
-      const tStages = 4;
-      for (let t = 0; t < tStages; t++) {
-        const r = 0.52 + t * 0.08;
-        const xPos = 1.2 + t * 0.26;
-        const tDiskGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.11, 24);
-        tDiskGeo.rotateZ(Math.PI / 2);
-        const tDisk = new THREE.Mesh(tDiskGeo, darkAlloy);
-        tDisk.position.x = xPos;
-        group.add(tDisk);
-
-        const blades = 18;
-        const tbGeo = new THREE.BoxGeometry(0.04, r * 0.48, 0.09);
-        for (let b = 0; b < blades; b++) {
-          const ang = (b / blades) * Math.PI * 2;
-          const tb = new THREE.Mesh(tbGeo, brushedMetal);
-          tb.position.set(xPos, Math.cos(ang) * r * 0.78, Math.sin(ang) * r * 0.78);
-          tb.rotation.x = ang;
-          tb.rotation.y = -0.3;
-          group.add(tb);
-        }
-      }
-      const tCaseGeo = new THREE.CylinderGeometry(0.56, 0.82, 1.1, 32, 1, true, phiStart, phiLength);
-      tCaseGeo.rotateZ(Math.PI / 2);
-      const tCase = new THREE.Mesh(tCaseGeo, casingMat);
-      tCase.position.x = 1.58;
-      group.add(tCase);
-      group.userData.spinAxis = 'x';
-      break;
-    }
-
-    case 'nozzle': {
-      const inconelMat = new THREE.MeshStandardMaterial({
-        map: createInconelExhaustTexture(4),
-        metalness: 0.88,
-        roughness: 0.3,
-        side: THREE.DoubleSide,
-      });
-      const outerNozGeo = new THREE.CylinderGeometry(0.76, 0.52, 0.96, 36, 1, true, phiStart, phiLength);
-      outerNozGeo.rotateZ(Math.PI / 2);
-      const outerNoz = new THREE.Mesh(outerNozGeo, inconelMat);
-      outerNoz.position.x = 2.55;
-      group.add(outerNoz);
-
-      const plugGeo = new THREE.ConeGeometry(0.32, 0.95, 28);
-      plugGeo.rotateZ(-Math.PI / 2);
-      const plug = new THREE.Mesh(plugGeo, inconelMat);
-      plug.position.x = 2.65;
-      group.add(plug);
-      break;
-    }
-
-    case 'gearbox': {
-      const boxGeo = new THREE.BoxGeometry(0.68, 0.34, 0.54);
-      const box = new THREE.Mesh(boxGeo, brushedMetal);
-      box.position.set(-0.6, -1.08, 0);
-      group.add(box);
-
-      const towerGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.62, 12);
-      const tower = new THREE.Mesh(towerGeo, darkAlloy);
-      tower.position.set(-0.6, -0.68, 0);
-      group.add(tower);
-      break;
-    }
-
-    case 'fuel': {
-      const hmuGeo = new THREE.BoxGeometry(0.45, 0.28, 0.28);
-      const hmu = new THREE.Mesh(hmuGeo, brushedMetal);
-      hmu.position.set(-0.3, 0.95, 0.35);
-      group.add(hmu);
-
-      const pipeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.3, 0.95, 0.35),
-        new THREE.Vector3(0.0, 0.85, 0.45),
-        new THREE.Vector3(0.24, 0.58, 0.15),
-      ]);
-      const pipeGeo = new THREE.TubeGeometry(pipeCurve, 16, 0.035, 8, false);
-      const pipe = new THREE.Mesh(pipeGeo, brushedMetal);
-      group.add(pipe);
-      break;
-    }
-
-    case 'oil': {
-      const tankGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.52, 16);
-      const tank = new THREE.Mesh(tankGeo, brushedMetal);
-      tank.position.set(-0.5, 0.72, -0.68);
-      group.add(tank);
-
-      const lineCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.5, 0.52, -0.68),
-        new THREE.Vector3(-0.6, 0.2, -0.55),
-        new THREE.Vector3(-0.6, -0.4, -0.2),
-      ]);
-      const lineGeo = new THREE.TubeGeometry(lineCurve, 12, 0.03, 8, false);
-      const line = new THREE.Mesh(lineGeo, darkAlloy);
-      group.add(line);
-      break;
-    }
-
-    case 'ignition': {
-      const exciterGeo = new THREE.BoxGeometry(0.34, 0.22, 0.18);
-      const exciter = new THREE.Mesh(exciterGeo, brushedMetal);
-      exciter.position.set(0.35, -0.82, -0.52);
-      group.add(exciter);
-
-      const leadCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.35, -0.72, -0.52),
-        new THREE.Vector3(0.48, -0.58, -0.4),
-        new THREE.Vector3(0.52, -0.5, -0.15),
-      ]);
-      const leadGeo = new THREE.TubeGeometry(leadCurve, 12, 0.025, 8, false);
-      const lead = new THREE.Mesh(leadGeo, darkAlloy);
-      group.add(lead);
-      break;
-    }
-
-    case 'propeller': {
-      const propHubGeo = new THREE.ConeGeometry(0.24, 0.52, 20);
-      propHubGeo.rotateZ(Math.PI / 2);
-      const propHub = new THREE.Mesh(propHubGeo, brushedMetal);
-      propHub.position.x = -2.25;
-      group.add(propHub);
-
-      const pBladeGeo = new THREE.BoxGeometry(0.05, 1.35, 0.14);
-      for (let i = 0; i < 4; i++) {
-        const ang = (i / 4) * Math.PI * 2;
-        const pBlade = new THREE.Mesh(pBladeGeo, darkAlloy);
-        pBlade.position.set(-2.05, Math.cos(ang) * 0.72, Math.sin(ang) * 0.72);
-        pBlade.rotation.x = ang;
-        pBlade.rotation.y = 0.28;
-        group.add(pBlade);
-      }
-      group.userData.spinAxis = 'x';
-      break;
-    }
-
-    case 'cylinders': {
-      const crankcaseGeo = new THREE.BoxGeometry(1.4, 0.55, 0.65);
-      const crankcase = new THREE.Mesh(crankcaseGeo, darkAlloy);
-      crankcase.position.set(-0.2, 0, 0);
-      group.add(crankcase);
-
-      const cylGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.52, 16);
-      cylGeo.rotateX(Math.PI / 2);
-      const positions = [
-        [-0.6, 0.08, 0.52],
-        [0.15, 0.08, 0.52],
-        [-0.45, 0.08, -0.52],
-        [0.3, 0.08, -0.52],
-      ];
-      positions.forEach(([x, y, z]) => {
-        const cyl = new THREE.Mesh(cylGeo, brushedMetal);
-        cyl.position.set(x, y, z);
-        group.add(cyl);
-      });
-      break;
-    }
-  }
-
-  group.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
-      obj.userData.componentId = comp.id;
-    }
-  });
-
-  return group;
-}
-
 export const EngineLabView: React.FC<EngineLabViewProps> = ({
   bookmarkedComponents,
   onToggleBookmarkComponent,
   onAwardLabXp,
+  initialEngineId,
 }) => {
+  const initialEngine =
+    (initialEngineId ? ENGINE_MODELS.find((e) => e.id === initialEngineId) : undefined) ||
+    ENGINE_MODELS[0];
   const [selectedCategory, setSelectedCategory] = useState<'All' | EngineCategory>('All');
-  const [selectedEngineId, setSelectedEngineId] = useState<string>(ENGINE_MODELS[0].id);
+  const [selectedEngineId, setSelectedEngineId] = useState<string>(initialEngine.id);
   const [selectedComponentId, setSelectedComponentId] = useState<string>(
-    ENGINE_MODELS[0].components[0].id
+    initialEngine.components[0].id
   );
+
+  useEffect(() => {
+    if (!initialEngineId) return;
+    const matched = ENGINE_MODELS.find((e) => e.id === initialEngineId);
+    if (matched) {
+      setSelectedCategory('All');
+      setSelectedEngineId(matched.id);
+      setSelectedComponentId(matched.components[0].id);
+      setHiddenComponents({});
+      setExplodeFactor(0);
+      setExplodedToggle(false);
+      setDetachingComponentId(null);
+      setTestMode(false);
+      setTestTargetId(null);
+      setTestFeedback(null);
+    }
+  }, [initialEngineId]);
   const [explodeFactor, setExplodeFactor] = useState<number>(0);
   const [explodedToggle, setExplodedToggle] = useState<boolean>(false);
   const [detachingComponentId, setDetachingComponentId] = useState<string | null>(null);
@@ -468,6 +166,7 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
 
   const toggleExplodedView = () => {
     const next = !explodedToggle;
+    aeroAudio.playAviationSound(next ? 'accel' : 'idle');
     setExplodedToggle(next);
     setExplodeFactor(next ? 1 : 0);
   };
@@ -492,6 +191,7 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
   }, [explodedToggle, activeEngine]);
 
   const handleSelectEngine = (engine: EngineModelSpec) => {
+    aeroAudio.playAviationSound('spoolup');
     setSelectedEngineId(engine.id);
     setSelectedComponentId(engine.components[0].id);
     setHiddenComponents({});
@@ -499,6 +199,7 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
     setExplodedToggle(false);
     setDetachingComponentId(null);
     setTestMode(false);
+    setTestTargetId(null);
     setTestFeedback(null);
   };
 
@@ -507,17 +208,23 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
       const targetComp = activeEngine.components.find((c) => c.id === testTargetRef.current);
       const pickedComp = activeEngine.components.find((c) => c.id === compId);
       if (compId === testTargetRef.current) {
+        aeroAudio.playUiSound('quizCorrect');
+        testTargetRef.current = null;
+        setTestTargetId(null);
         setTestFeedback({
           correct: true,
-          message: `Correct! You identified the ${targetComp?.name}.`,
+          message: `Correct! You identified the ${targetComp?.name}. Click "Test Yourself" for another challenge.`,
         });
         onAwardLabXp?.(`3D Lab Identification: ${targetComp?.name}`);
       } else {
+        aeroAudio.playUiSound('quizWrong');
         setTestFeedback({
           correct: false,
           message: `You clicked ${pickedComp?.name || 'another part'}. Locate the ${targetComp?.name}.`,
         });
       }
+    } else {
+      aeroAudio.playAviationSound('scanHotspot');
     }
     setSelectedComponentId(compId);
   };
@@ -526,6 +233,7 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
   handlePickRef.current = handleComponentPick;
 
   const startTestYourself = () => {
+    aeroAudio.playUiSound('quizStart');
     const randomComp =
       activeEngine.components[Math.floor(Math.random() * activeEngine.components.length)];
     setTestMode(true);
@@ -779,59 +487,61 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
     };
   }, [activeEngine, sectionView, hiddenComponents]);
 
+  const prefersReducedMotion = useReducedMotion();
+
   const toggleHideComponent = (id: string) => {
+    aeroAudio.playUiSound('click');
     setHiddenComponents((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   return (
     <div className="space-y-6">
       {/* Header & Engine Category Filter */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Interactive 3D Aircraft Engine Lab
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Rotate, zoom, inspect cross-sections, explode assemblies, and select individual propulsion modules.
-          </p>
-        </div>
+      <AeroPageHeader
+        theme="activities"
+        eyebrow="3D Propulsion Hangar"
+        title="Interactive 3D Aircraft Engine Lab"
+        description="Rotate, zoom, inspect cross-sections, explode assemblies, and select individual propulsion modules."
+      />
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                selectedCategory === cat
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {cat === 'All' ? 'All Engines' : cat.replace(' Engine', '')}
-            </button>
-          ))}
-        </div>
-      </div>
+      <AeroTabs
+        ariaLabel="Engine category filter"
+        value={selectedCategory}
+        onChange={setSelectedCategory}
+        items={CATEGORIES.map((cat) => ({
+          id: cat,
+          label: cat === 'All' ? 'All Engines' : cat.replace(' Engine', ''),
+        }))}
+      />
 
       {/* Engine Model Selector Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {filteredEngines.map((eng) => {
           const isActive = eng.id === activeEngine.id;
           return (
             <button
               key={eng.id}
+              type="button"
               onClick={() => handleSelectEngine(eng)}
-              className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+              className={`text-left p-3.5 rounded-[var(--aero-radius-lg)] border aero-transition aero-focus-ring cursor-pointer ${
                 isActive
-                  ? 'bg-[#0B192C] text-white border-[#0B192C]'
-                  : 'bg-white text-slate-900 border-slate-200 hover:border-sky-400'
+                  ? 'bg-[#0B192C] aero-blueprint-grid text-white border-[#0284C7] shadow-[var(--aero-shadow-glow-cyan)]'
+                  : 'bg-[var(--aero-surface)] text-[var(--aero-text-primary)] border-[var(--aero-border)] hover:border-[var(--aero-secondary)]'
               }`}
             >
-              <div className={`text-xs ${isActive ? 'text-sky-300' : 'text-slate-500'}`}>
+              <div
+                className={`text-xs font-medium ${
+                  isActive ? 'text-sky-300' : 'text-[var(--aero-text-muted)]'
+                }`}
+              >
                 {eng.category}
               </div>
-              <div className="font-semibold text-sm mt-0.5 truncate">{eng.name}</div>
-              <div className={`text-xs mt-1 font-mono-num ${isActive ? 'text-slate-300' : 'text-slate-500'}`}>
+              <div className="font-display font-semibold text-sm mt-0.5 truncate">{eng.name}</div>
+              <div
+                className={`text-xs mt-1 font-mono tabular-nums ${
+                  isActive ? 'text-slate-300' : 'text-[var(--aero-text-muted)]'
+                }`}
+              >
                 {eng.thrustOrPower}
               </div>
             </button>
@@ -843,21 +553,22 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
         {/* Left: 3D Interactive Stage */}
         <div className="xl:col-span-8 flex flex-col gap-4">
-          <div className="relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0B1628] engine-stage-box flex flex-col">
-            {/* Minimal Top Overlay Spec Header (No backdrop-filter over WebGL) */}
-            <div className="relative z-10 flex items-center justify-between px-4 py-2.5 sm:py-3 bg-[#0B1628]/90 border-b border-slate-800/80">
+          <div className="relative rounded-[var(--aero-radius-xl)] overflow-hidden border border-[#1E3352] bg-[#06101E] engine-stage-box flex flex-col shadow-[var(--aero-shadow-md)]">
+            {/* Solid Top Telemetry Header (No backdrop-filter over WebGL) */}
+            <div className="relative z-10 flex items-center justify-between px-4 py-2.5 sm:py-3 bg-[#0B192C] border-b border-[#1E3352]">
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-white truncate">
+                <div className="font-display text-sm font-semibold text-white truncate">
                   {activeEngine.name} — {activeEngine.manufacturer}
                 </div>
-                <div className="text-xs text-slate-400 truncate">
+                <div className="text-xs text-slate-400 font-mono tabular-nums truncate">
                   {activeEngine.glbNote} · BPR {activeEngine.bypassRatio}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
+                  type="button"
                   onClick={startTestYourself}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-amber-500 text-slate-950 rounded-lg hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-amber-500 text-slate-950 rounded-[var(--aero-radius-md)] hover:bg-amber-400 aero-transition whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
                   Test Yourself
@@ -866,155 +577,233 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
             </div>
 
             {/* Test Yourself Banner if active */}
-            {testMode && testTargetId && (
-              <div className="relative z-10 px-4 py-2.5 bg-amber-950/90 border-b border-amber-700/60 flex items-center justify-between gap-4">
-                <div className="text-xs text-amber-100">
-                  <span className="font-semibold text-amber-300">Identification Challenge:</span> Click directly on the{' '}
-                  <span className="font-semibold underline">
-                    {activeEngine.components.find((c) => c.id === testTargetId)?.name}
-                  </span>{' '}
-                  in the 3D engine model.
-                  {testFeedback && (
-                    <span className={`ml-2 font-medium ${testFeedback.correct ? 'text-emerald-300' : 'text-rose-300'}`}>
-                      {testFeedback.message}
-                    </span>
-                  )}
+            <AeroReveal show={Boolean(testMode && testTargetId)} yOffset={-6}>
+              {testMode && testTargetId && (
+                <div className="relative z-10 px-4 py-2.5 bg-amber-950 border-b border-amber-700/60 flex items-center justify-between gap-4">
+                  <div className="text-xs text-amber-100">
+                    <span className="font-semibold text-amber-300">Identification Challenge:</span>{' '}
+                    Click directly on the{' '}
+                    <span className="font-semibold underline">
+                      {activeEngine.components.find((c) => c.id === testTargetId)?.name}
+                    </span>{' '}
+                    in the 3D engine model.
+                    {testFeedback && (
+                      <span
+                        className={`ml-2 font-medium ${
+                          testFeedback.correct ? 'text-emerald-300' : 'text-rose-300'
+                        }`}
+                      >
+                        {testFeedback.message}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      aeroAudio.playUiSound('click');
+                      setTestMode(false);
+                      setTestFeedback(null);
+                    }}
+                    className="text-xs text-amber-200 hover:text-white underline shrink-0 cursor-pointer"
+                  >
+                    Exit Quiz
+                  </button>
                 </div>
-                <button
-                  onClick={() => {
-                    setTestMode(false);
-                    setTestFeedback(null);
-                  }}
-                  className="text-xs text-amber-200 hover:text-white underline shrink-0 cursor-pointer"
-                >
-                  Exit Quiz
-                </button>
-              </div>
-            )}
+              )}
+            </AeroReveal>
 
             {/* Isolated WebGL Canvas Mount */}
-            <div ref={canvasMountRef} className="w-full flex-1 min-h-[240px] sm:min-h-[400px] touch-none cursor-grab active:cursor-grabbing" />
+            <div
+              ref={canvasMountRef}
+              className="w-full flex-1 min-h-[240px] sm:min-h-[400px] touch-none cursor-grab active:cursor-grabbing"
+            />
 
             {/* Collapsible Bottom Control Dock (Solid dark surface, no backdrop-filter) */}
             <div className="relative z-10 flex flex-col items-center">
               <button
-                onClick={() => setDockCollapsed((c) => !c)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-slate-300 bg-[#0F213B] border border-b-0 border-slate-700 rounded-t-lg hover:text-white cursor-pointer"
+                type="button"
+                onClick={() => {
+                  aeroAudio.playUiSound('click');
+                  setDockCollapsed((c) => !c);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-slate-300 bg-[#0F2138] border border-b-0 border-[#1E3352] rounded-t-[var(--aero-radius-md)] hover:text-white cursor-pointer"
               >
-                {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                {dockCollapsed ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
                 {dockCollapsed ? 'Show Controls' : 'Hide Controls'}
               </button>
 
-              {!dockCollapsed && (
-                <div className="w-full bg-[#0F213B] border-t border-slate-700/80 px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-                  {/* Exploded Toggle + Fine Slider */}
-                  <div className="flex items-center gap-3 min-w-[260px]">
-                    <button
-                      onClick={toggleExplodedView}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        explodedToggle || explodeFactor > 0.1
-                          ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    >
-                      <Layers className="w-3.5 h-3.5" />
-                      {explodedToggle ? 'Assemble View' : 'Exploded View'}
-                    </button>
-                    <input
-                      id="explode-slider"
-                      aria-label="Exploded View Separation"
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={explodeFactor}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        setExplodeFactor(val);
-                        setExplodedToggle(val > 0.15);
-                      }}
-                      className="w-24 accent-amber-400 cursor-pointer"
-                    />
-                    <span className="font-mono-num text-xs text-slate-300">
-                      {Math.round(explodeFactor * 100)}%
-                    </span>
-                  </div>
+              <AnimatePresence initial={false}>
+                {!dockCollapsed && (
+                  <motion.div
+                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                    animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.08 }
+                        : { duration: 0.18, ease: AERO_MOTION.easings.settle }
+                    }
+                    className="w-full bg-[#0F2138] border-t border-[#1E3352] px-4 py-3 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    {/* Exploded Toggle + Fine Slider */}
+                    <div className="flex items-center gap-3 min-w-[260px]">
+                      <button
+                        type="button"
+                        onClick={toggleExplodedView}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--aero-radius-md)] border aero-transition whitespace-nowrap shrink-0 cursor-pointer ${
+                          explodedToggle || explodeFactor > 0.1
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-[#172E4D] text-slate-200 border-[#2C4870] hover:bg-[#1E3A5F]'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        {explodedToggle ? 'Assemble View' : 'Exploded View'}
+                      </button>
+                      <input
+                        id="explode-slider"
+                        aria-label="Exploded View Separation"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={explodeFactor}
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value);
+                          setExplodeFactor(val);
+                          setExplodedToggle(val > 0.15);
+                        }}
+                        onPointerUp={() =>
+                          aeroAudio.playAviationSound(explodeFactor > 0.15 ? 'accel' : 'idle')
+                        }
+                        onKeyUp={(e) => {
+                          if (
+                            [
+                              'ArrowLeft',
+                              'ArrowRight',
+                              'ArrowUp',
+                              'ArrowDown',
+                              'Home',
+                              'End',
+                            ].includes(e.key)
+                          ) {
+                            aeroAudio.playAviationSound(explodeFactor > 0.15 ? 'accel' : 'idle');
+                          }
+                        }}
+                        className="w-24 accent-amber-400 cursor-pointer"
+                      />
+                      <span className="font-mono tabular-nums text-xs text-slate-300">
+                        {Math.round(explodeFactor * 100)}%
+                      </span>
+                    </div>
 
-                  {/* Action Toggles */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setShowProcessFlow((p) => !p)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        showProcessFlow
-                          ? 'bg-orange-500 text-slate-950 border-orange-400'
-                          : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    >
-                      <Flame className="w-3.5 h-3.5" />
-                      {showProcessFlow ? 'Process On' : 'Engine Process'}
-                    </button>
+                    {/* Action Toggles */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          aeroAudio.playUiSound('tab');
+                          setShowProcessFlow((p) => !p);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--aero-radius-md)] border aero-transition whitespace-nowrap shrink-0 cursor-pointer ${
+                          showProcessFlow
+                            ? 'bg-orange-500 text-slate-950 border-orange-400'
+                            : 'bg-[#172E4D] text-slate-200 border-[#2C4870] hover:bg-[#1E3A5F]'
+                        }`}
+                      >
+                        <Flame className="w-3.5 h-3.5" />
+                        {showProcessFlow ? 'Process On' : 'Engine Process'}
+                      </button>
 
-                    <button
-                      onClick={() => setSectionView((s) => !s)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        sectionView
-                          ? 'bg-sky-600 text-white border-sky-500'
-                          : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                      }`}
-                    >
-                      <Scissors className="w-3.5 h-3.5" />
-                      Section View
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          aeroAudio.playAviationSound('rotateTick');
+                          setSectionView((s) => !s);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--aero-radius-md)] border aero-transition whitespace-nowrap shrink-0 cursor-pointer ${
+                          sectionView
+                            ? 'bg-[#0284C7] text-white border-[#38BDF8]'
+                            : 'bg-[#172E4D] text-slate-200 border-[#2C4870] hover:bg-[#1E3A5F]'
+                        }`}
+                      >
+                        <Scissors className="w-3.5 h-3.5" />
+                        Section View
+                      </button>
 
-                    <button
-                      onClick={() => setIsSpinning((s) => !s)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        isSpinning
-                          ? 'bg-slate-800 text-emerald-300 border-slate-700'
-                          : 'bg-slate-800 text-slate-300 border-slate-700'
-                      }`}
-                    >
-                      {isSpinning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      {isSpinning ? 'Pause Spool' : 'Run Spool'}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !isSpinning;
+                          aeroAudio.playAviationSound(next ? 'spoolup' : 'shutdown');
+                          setIsSpinning(next);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--aero-radius-md)] border aero-transition whitespace-nowrap shrink-0 cursor-pointer ${
+                          isSpinning
+                            ? 'bg-[#172E4D] text-emerald-300 border-[#2C4870]'
+                            : 'bg-[#172E4D] text-slate-300 border-[#2C4870]'
+                        }`}
+                      >
+                        {isSpinning ? (
+                          <Pause className="w-3.5 h-3.5" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        {isSpinning ? 'Pause Spool' : 'Run Spool'}
+                      </button>
 
-                    <button
-                      onClick={() => {
-                        setExplodeFactor(0);
-                        setExplodedToggle(false);
-                        setDetachingComponentId(null);
-                        setSectionView(false);
-                        setHiddenComponents({});
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Reset Assembly
-                    </button>
-                  </div>
-                </div>
-              )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          aeroAudio.playUiSound('click');
+                          setExplodeFactor(0);
+                          setExplodedToggle(false);
+                          setDetachingComponentId(null);
+                          setSectionView(false);
+                          setHiddenComponents({});
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-[var(--aero-radius-md)] bg-[#172E4D] text-slate-200 border border-[#2C4870] hover:bg-[#1E3A5F] aero-transition whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Reset Assembly
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
 
           {/* Interactive 4-Stage Engine Process Cycle Breakdown */}
-          {showProcessFlow && (
-            <div className="bg-slate-950 text-white border border-slate-800 rounded-xl p-4 space-y-3">
+          <AeroReveal show={showProcessFlow} yOffset={6}>
+            <AeroPanel variant="navy" padding="compact" className="space-y-3 aero-blueprint-grid">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-orange-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
                     How It Processes · {activeProcess.cycleName}
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">{activeProcess.summary}</p>
+                  <p className="text-xs text-slate-300 mt-0.5">{activeProcess.summary}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setProcessAutoCycle((a) => !a)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                <AeroButton
+                  variant="navy"
+                  size="sm"
+                  onClick={() => {
+                    aeroAudio.playUiSound('click');
+                    setProcessAutoCycle((a) => !a);
+                  }}
+                  leftIcon={
+                    processAutoCycle ? (
+                      <Pause className="w-3.5 h-3.5" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )
+                  }
                 >
-                  {processAutoCycle ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                   {processAutoCycle ? 'Auto-Cycling' : 'Paused'}
-                </button>
+                </AeroButton>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {activeProcess.stages.map((st, idx) => {
@@ -1024,17 +813,20 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
                       key={st.step}
                       type="button"
                       onClick={() => {
+                        aeroAudio.playUiSound('card');
                         setProcessAutoCycle(false);
                         setProcessStageIndex(idx);
                       }}
-                      className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                      className={`text-left p-2.5 rounded-[var(--aero-radius-lg)] border aero-transition cursor-pointer ${
                         isCur
-                          ? 'bg-slate-900 border-sky-400 ring-1 ring-sky-400/50'
-                          : 'bg-slate-900/50 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[#172E4D] border-cyan-400 ring-1 ring-cyan-400/50'
+                          : 'bg-[#06101E]/70 border-[#1E3352] hover:border-slate-600'
                       }`}
                     >
-                      <div className="text-[11px] font-semibold text-sky-300 truncate">{st.label}</div>
-                      <div className="text-[10px] font-mono-num text-amber-300 mt-0.5 truncate">
+                      <div className="text-[11px] font-semibold text-sky-300 truncate">
+                        {st.label}
+                      </div>
+                      <div className="text-[10px] font-mono tabular-nums text-amber-300 mt-0.5 truncate">
                         {st.metrics}
                       </div>
                       <div className="text-[11px] text-slate-300 mt-1 line-clamp-2">
@@ -1044,21 +836,21 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-          )}
+            </AeroPanel>
+          </AeroReveal>
 
           {/* Bottom Component List Strip */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Engine Component Explorer ({activeEngine.components.length} Modules)
-              </h3>
-              <span className="text-xs text-slate-500">
-                {explodeFactor > 0.1
-                  ? 'Detached · Select any module to inspect'
-                  : 'Click to inspect · Toggle eye to hide/show sub-assemblies'}
-              </span>
-            </div>
+          <AeroPanel padding="compact" className="space-y-3">
+            <AeroSectionHeader
+              title={`Engine Component Explorer (${activeEngine.components.length} Modules)`}
+              actions={
+                <span className="text-xs text-[var(--aero-text-muted)]">
+                  {explodeFactor > 0.1
+                    ? 'Detached · Select any module to inspect'
+                    : 'Click to inspect · Toggle eye to hide/show sub-assemblies'}
+                </span>
+              }
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
               {activeEngine.components.map((comp) => {
                 const isSelected = comp.id === activeComponent.id;
@@ -1067,113 +859,132 @@ export const EngineLabView: React.FC<EngineLabViewProps> = ({
                 return (
                   <div
                     key={comp.id}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition-all ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--aero-radius-md)] border text-xs aero-transition ${
                       isDetaching
-                        ? 'bg-amber-50 border-amber-500 text-amber-950 font-semibold ring-2 ring-amber-300/60'
+                        ? 'bg-[var(--aero-warning-soft)] border-[var(--aero-warning)] text-[var(--aero-warning-text)] font-semibold'
                         : isSelected
-                          ? 'bg-sky-50 border-sky-500 text-slate-900 font-medium'
+                          ? 'bg-[var(--aero-info-soft)] border-[var(--aero-secondary)] text-[var(--aero-text-primary)] font-medium'
                           : explodeFactor > 0.15
-                            ? 'bg-sky-50/40 border-sky-200 text-slate-800'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                            ? 'bg-[var(--aero-info-soft)]/50 border-[var(--aero-info-border)] text-[var(--aero-text-primary)]'
+                            : 'bg-[var(--aero-surface-subtle)] border-[var(--aero-border)] text-[var(--aero-text-secondary)] hover:border-[var(--aero-border-strong)]'
                     }`}
                   >
                     <button
+                      type="button"
                       onClick={() => handleComponentPick(comp.id)}
                       className="flex-1 text-left truncate cursor-pointer"
                     >
                       {comp.name}
                     </button>
                     <button
+                      type="button"
                       onClick={() => toggleHideComponent(comp.id)}
                       title={isHidden ? 'Show component' : 'Hide component'}
-                      className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                      className="text-[var(--aero-text-muted)] hover:text-[var(--aero-text-primary)] p-1 cursor-pointer"
                     >
-                      {isHidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {isHidden ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </AeroPanel>
         </div>
 
         {/* Right: Component Details & Specifications */}
-        <div className="xl:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-5">
-          <div className="space-y-5">
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
-              <div>
-                <div className="text-xs font-medium text-sky-700">
-                  {activeEngine.name} · {activeComponent.partType.toUpperCase()}
-                </div>
-                <h2 className="text-xl font-semibold text-slate-900 mt-1">
+        <AeroPanel className="xl:col-span-4 flex flex-col justify-between gap-5">
+          <motion.div
+            key={activeComponent.id}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+            animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: AERO_MOTION.easings.settle }}
+            className="space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--aero-border)]">
+              <div className="min-w-0">
+                <AeroMetadataLine
+                  items={[activeEngine.name, activeComponent.partType.toUpperCase()]}
+                  className="text-[var(--aero-accent-text)] font-medium"
+                />
+                <h2 className="font-display text-xl font-semibold text-[var(--aero-text-primary)] mt-1">
                   {activeComponent.name}
                 </h2>
-                <div className="text-xs text-slate-500 mt-1">
+                <div className="text-xs text-[var(--aero-text-muted)] mt-1">
                   Location: {activeComponent.location}
                 </div>
               </div>
-              <button
-                onClick={() => onToggleBookmarkComponent(activeComponent.id)}
-                className={`p-2 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+              <AeroIconButton
+                label="Bookmark 3D component"
+                onClick={() => {
+                  aeroAudio.playUiSound('success');
+                  onToggleBookmarkComponent(activeComponent.id);
+                }}
+                className={
                   bookmarkedComponents.includes(activeComponent.id)
-                    ? 'bg-amber-50 border-amber-300 text-amber-600'
-                    : 'bg-white border-slate-200 text-slate-400 hover:text-slate-700'
-                }`}
-                title="Bookmark 3D component"
+                    ? '!bg-[var(--aero-warning-soft)] !border-[var(--aero-warning-border)] !text-[var(--aero-warning)]'
+                    : ''
+                }
               >
                 <Bookmark className="w-4 h-4" />
-              </button>
+              </AeroIconButton>
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+              <h3 className="text-xs font-semibold text-[var(--aero-text-muted)] uppercase tracking-wider mb-1.5">
                 Primary Function
               </h3>
-              <p className="text-sm text-slate-700 leading-relaxed">
+              <p className="text-sm text-[var(--aero-text-secondary)] leading-relaxed">
                 {activeComponent.functionDesc}
               </p>
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+              <h3 className="text-xs font-semibold text-[var(--aero-text-muted)] uppercase tracking-wider mb-1.5">
                 Working Principle
               </h3>
-              <p className="text-sm text-slate-700 leading-relaxed">
+              <p className="text-sm text-[var(--aero-text-secondary)] leading-relaxed">
                 {activeComponent.workingPrinciple}
               </p>
             </div>
 
             <div>
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+              <h3 className="text-xs font-semibold text-[var(--aero-text-muted)] uppercase tracking-wider mb-2">
                 Main Characteristics
               </h3>
               <ul className="space-y-1.5">
                 {activeComponent.characteristics.map((ch) => (
-                  <li key={ch} className="flex items-start gap-2 text-sm text-slate-700">
-                    <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                  <li
+                    key={ch}
+                    className="flex items-start gap-2 text-sm text-[var(--aero-text-secondary)]"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[var(--aero-secondary)] shrink-0 mt-0.5" />
                     <span>{ch}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
-              <h3 className="text-xs font-semibold text-amber-900 uppercase tracking-wider mb-1">
+            <div className="p-3.5 rounded-[var(--aero-radius-lg)] bg-[var(--aero-warning-soft)] border border-[var(--aero-warning-border)]">
+              <h3 className="text-xs font-semibold text-[var(--aero-warning-text)] uppercase tracking-wider mb-1">
                 Maintenance Considerations
               </h3>
-              <p className="text-xs text-amber-950/90 leading-relaxed">
+              <p className="text-xs text-[var(--aero-warning-text)] leading-relaxed">
                 {activeComponent.maintenanceConsiderations}
               </p>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
+          <div className="pt-4 border-t border-[var(--aero-border)] text-xs text-[var(--aero-text-muted)] flex items-center justify-between">
             <span>Application: {activeEngine.application}</span>
-            <span className="inline-flex items-center gap-1 text-slate-600">
+            <span className="inline-flex items-center gap-1 text-[var(--aero-text-secondary)]">
               <SlidersHorizontal className="w-3.5 h-3.5" /> Drag to orbit
             </span>
           </div>
-        </div>
+        </AeroPanel>
       </div>
     </div>
   );

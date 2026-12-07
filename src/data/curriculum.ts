@@ -1,4 +1,5 @@
 import {
+  ApuSpecification,
   Chapter,
   DirectMessage,
   EngineModelSpec,
@@ -9,7 +10,6 @@ import {
   GlossaryItem,
   InspectionScenario,
   LeaderboardEntry,
-  LecturerContact,
   MalaysianIptaOption,
   ProblemAttempt,
   QuizAttempt,
@@ -18,6 +18,7 @@ import {
 
 export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
   {
+    institutionId: 'uthm',
     code: 'UTHM',
     name: 'UTHM — Universiti Tun Hussein Onn Malaysia',
     campus: 'Parit Raja, Johor',
@@ -28,6 +29,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'utm',
     code: 'UTM',
     name: 'UTM — Universiti Teknologi Malaysia',
     campus: 'Skudai, Johor',
@@ -38,6 +40,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'upm',
     code: 'UPM',
     name: 'UPM — Universiti Putra Malaysia',
     campus: 'Serdang, Selangor',
@@ -47,6 +50,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'usm',
     code: 'USM',
     name: 'USM — Universiti Sains Malaysia',
     campus: 'Nibong Tebal, Pulau Pinang',
@@ -56,6 +60,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'iium',
     code: 'IIUM',
     name: 'IIUM — International Islamic University Malaysia (UIAM)',
     campus: 'Gombak, Selangor',
@@ -65,6 +70,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'uitm',
     code: 'UiTM',
     name: 'UiTM — Universiti Teknologi MARA',
     campus: 'Shah Alam, Selangor',
@@ -75,6 +81,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'unimap',
     code: 'UniMAP',
     name: 'UniMAP — Universiti Malaysia Perlis',
     campus: 'Arau, Perlis',
@@ -84,6 +91,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'pbs',
     code: 'PBS',
     name: 'PBS — Politeknik Banting Selangor',
     campus: 'Banting, Selangor',
@@ -94,6 +102,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'puo',
     code: 'PUO',
     name: 'PUO — Politeknik Ungku Omar',
     campus: 'Ipoh, Perak',
@@ -104,6 +113,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'psa',
     code: 'PSA',
     name: 'PSA — Politeknik Sultan Salahuddin Abdul Aziz Shah',
     campus: 'Shah Alam, Selangor',
@@ -114,6 +124,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'psas',
     code: 'PSAS',
     name: 'PSAS — Politeknik Sultan Azlan Shah',
     campus: 'Behrang, Perak',
@@ -124,6 +135,7 @@ export const MALAYSIAN_IPTA_UNIVERSITIES: MalaysianIptaOption[] = [
     ],
   },
   {
+    institutionId: 'pis',
     code: 'PIS',
     name: 'PIS — Politeknik Ibrahim Sultan',
     campus: 'Pasir Gudang, Johor',
@@ -162,6 +174,8 @@ export const CHAPTERS: Chapter[] = [
     category: 'Gas Turbine Engines',
     estimatedMinutes: 45,
     verifiedAgainstSyllabus: true,
+    powerplantLevel: 1,
+    powerplantLevels: [1],
     diagramImage: TURBOFAN_CUTAWAY_IMG,
     diagramCaption: 'High-bypass commercial turbofan section layout showing cold bypass stream and hot core gas path.',
     objectives: [
@@ -207,6 +221,8 @@ export const CHAPTERS: Chapter[] = [
     category: 'Propulsion Systems',
     estimatedMinutes: 40,
     verifiedAgainstSyllabus: true,
+    powerplantLevel: 2,
+    powerplantLevels: [2, 5],
     objectives: [
       'Contrast pressure rise per stage and frontal area between axial and centrifugal compressors.',
       'Explain the aerodynamic cause of compressor stall and surge.',
@@ -249,6 +265,8 @@ export const CHAPTERS: Chapter[] = [
     category: 'Gas Turbine Engines',
     estimatedMinutes: 35,
     verifiedAgainstSyllabus: true,
+    powerplantLevel: 2,
+    powerplantLevels: [2, 3],
     objectives: [
       'Identify primary, secondary, and dilution airflow zones in an annular combustor.',
       'Explain why only ~25% of core airflow participates in stoichiometric burning.',
@@ -281,6 +299,8 @@ export const CHAPTERS: Chapter[] = [
     category: 'Propulsion Systems',
     estimatedMinutes: 40,
     verifiedAgainstSyllabus: true,
+    powerplantLevel: 2,
+    powerplantLevels: [2, 7],
     objectives: [
       'Differentiate impulse, reaction, and impulse-reaction turbine blade profiles.',
       'Describe internal film cooling and single-crystal nickel superalloy creep resistance.',
@@ -408,6 +428,8 @@ export const CHAPTERS: Chapter[] = [
     category: 'Human Factors',
     estimatedMinutes: 30,
     verifiedAgainstSyllabus: true,
+    powerplantLevel: 7,
+    powerplantLevels: [6, 7],
     objectives: [
       'Identify the Dirty Dozen human factors contributing to maintenance errors.',
       'Apply non-destructive testing (NDT) concepts and Foreign Object Debris (FOD) prevention.',
@@ -430,6 +452,322 @@ export const CHAPTERS: Chapter[] = [
     revisionQuestions: [
       'Which NDT method is ideal for detecting surface-breaking cracks in non-ferrous aluminum skin panels?',
     ],
+  },
+  {
+    id: 'ch-09',
+    number: 'Chapter 09',
+    title: 'Engine Lubrication & Fuel Delivery Systems',
+    category: 'Gas Turbine Engines',
+    estimatedMinutes: 40,
+    verifiedAgainstSyllabus: true,
+    powerplantLevel: 3,
+    powerplantLevels: [3],
+    objectives: [
+      'Trace the dry-sump turbine oil pressure, bearing chamber feed, scavenge, and fuel-cooled oil cooler circuit.',
+      'Explain how filters, pressure relief valves, and magnetic chip detectors protect main shaft bearings.',
+      'Describe basic gas turbine fuel metering, pressurizing, and nozzle atomization flow.',
+    ],
+    definitions: [
+      { term: 'Dry-Sump Lubrication System', definition: 'A recirculating system storing oil in an external tank rather than the engine crankcase, using scavenge pumps to return oil from bearing sumps.' },
+      { term: 'FCOC (Fuel-Cooled Oil Cooler)', definition: 'Heat exchanger transferring excess engine oil heat into pressurized cold aircraft fuel prior to combustor atomization.' },
+      { term: 'MCD (Magnetic Chip Detector)', definition: 'Sump-mounted magnetic plug capturing ferrous wear particles to provide early warning of bearing or gear distress.' },
+    ],
+    subchapters: [
+      {
+        id: 'ch-09-s1',
+        title: '9.1 Dry-Sump Oil Flow, Bearings & Scavenge Recovery',
+        explanation: 'Gas turbine rotor shafts spin above 10,000 RPM on precision ball and roller bearings that require continuous synthetic oil jets for friction reduction and thermal scavenging.',
+        workingPrinciple: 'A gear or gerotor pressure pump draws oil from the deaerating oil tank through a fine-mesh filter to bearing chambers; larger-capacity scavenge pumps return hot oil through chip detectors and the FCOC back to the tank.',
+        keyComponents: ['Oil Tank & Sight Glass', 'Pressure & Scavenge Pumps', 'Differential Pressure Oil Filter', 'Magnetic Chip Detectors', 'Fuel-Cooled Oil Cooler (FCOC)'],
+        maintenanceNotes: 'Inspect the scavenge filter and magnetic chip detectors after high-vibration snags; never mix incompatible synthetic turbine oil specifications (e.g., MIL-PRF-23699 vs HTS).',
+        formula: 'Scavenge Capacity > Pressure Pump Capacity (typically ~2:1 to 3:1 ratio)',
+      },
+      {
+        id: 'ch-09-s2',
+        title: '9.2 Turbine Fuel Control & Nozzle Atomization Basics',
+        explanation: 'Aircraft fuel must remain vapor-free, filtered, heated against ice crystals, and metered precisely to match requested thrust without over-temping the turbine.',
+        workingPrinciple: 'Boosted tank fuel enters an engine-driven low-pressure pump, passes through the FCOC and main fuel filter, is pressurized by the high-pressure fuel pump, and is metered by the HMU/FADEC before dividing at the flow divider manifold.',
+        keyComponents: ['LP & HP Fuel Pumps', 'Hydro-Mechanical Unit (HMU) / FMU', 'Pressurizing & Dump Valve', 'Duplex Fuel Nozzles'],
+        maintenanceNotes: 'Check manifold drain masts and shroud drains for residual drips; bleed air from fuel lines after filter replacement per AMM instructions.',
+      },
+    ],
+    summary: 'Reliable gas turbine operation depends on a closed dry-sump lubrication loop protecting high-speed bearings and a precisely metered, fuel-cooled thermal balance.',
+    revisionQuestions: [
+      'Why does a dry-sump scavenge pump system always have higher pumping capacity than the main pressure pump?',
+      'What two benefits are achieved simultaneously inside a Fuel-Cooled Oil Cooler (FCOC)?',
+      'What condition is signaled when a magnetic chip detector captures flat, shiny steel flakes?',
+    ],
+  },
+  {
+    id: 'ch-10',
+    number: 'Chapter 10',
+    title: 'Pneumatic Starting, Bleed Air & Engine Indication',
+    category: 'Gas Turbine Engines',
+    estimatedMinutes: 40,
+    verifiedAgainstSyllabus: true,
+    powerplantLevel: 4,
+    powerplantLevels: [4],
+    objectives: [
+      'Sequence pneumatic turbine starting from Start Switch engagement through ignition, fuel light-off, and starter cutout.',
+      'Interpret primary cockpit engine indications: N1, N2, EGT, EPR, oil pressure, and oil temperature.',
+      'Diagnose abnormal start events including Hot Start and Hung Start, plus bleed air regulation.',
+    ],
+    definitions: [
+      { term: 'Hot Start', definition: 'An abnormal start where Exhaust Gas Temperature (EGT) rises rapidly toward or past limits due to excess fuel or insufficient compressor airflow.' },
+      { term: 'Hung Start', definition: 'Light-off occurs normally, but N2 acceleration stagnates below self-sustaining idle RPM due to low starter torque or compressor airflow restriction.' },
+      { term: 'EPR (Engine Pressure Ratio)', definition: 'Ratio of turbine discharge total pressure (Pt7) to compressor inlet total pressure (Pt2) used as a direct thrust index on several commercial engines.' },
+    ],
+    subchapters: [
+      {
+        id: 'ch-10-s1',
+        title: '10.1 Start Sequence, Ignition & Abnormal Start Diagnostics',
+        explanation: 'Gas turbines cannot self-sustain below ~45–55% N2. An air turbine starter must motor the high-pressure core up to light-off airflow speed before high-energy igniters and metered fuel are introduced.',
+        workingPrinciple: 'Selecting START opens the pneumatic start valve to spin N2; at motoring N2 (~20–25%), fuel lever RUN energizes ignition and fuel flow; starter cutout occurs near ~45–55% N2 once turbine torque assists acceleration to idle.',
+        keyComponents: ['Starter Control Switch', 'Air Turbine Starter (ATS)', 'Dual Igniter Exciters', 'HMU / FADEC Fuel Cutoff Lever'],
+        maintenanceNotes: 'If EGT approaches redline (Hot Start) or N2 stagnates while EGT climbs (Hung Start), abort start by moving Fuel Control to CUTOFF and continue dry motoring for 30–60 seconds.',
+      },
+      {
+        id: 'ch-10-s2',
+        title: '10.2 Cockpit Indication & Pneumatic Bleed Air Distribution',
+        explanation: 'Primary EICAS/ECAM indications continuously confirm aerodynamic thrust, thermal stress, and oil health while compressor bleed valves tap conditioned air for packs, anti-ice, and cross-bleed starts.',
+        workingPrinciple: 'Speed probes track N1/N2 RPM, thermocouple harnesses average EGT, and pressure regulating shutoff valves (PRSOVs) step down HPC stage pressure.',
+        keyComponents: ['N1 / N2 Tachometer Probes', 'EGT Thermocouple Ring', 'Oil Pressure & Temp Transducers', 'PRSOV & Bleed Duct Check Valves'],
+        maintenanceNotes: 'Inspect bleed duct overheat thermal switches and V-band clamp torque after any pneumatic duct leak fault.',
+        formula: 'EPR = P_t7 / P_t2',
+      },
+    ],
+    summary: 'Controlled pneumatic motoring, synchronized ignition/fuel scheduling, and real-time EGT/N2/oil monitoring prevent costly Hot Starts and Hung Starts.',
+    revisionQuestions: [
+      'During a Hung Start, what happens to N2 acceleration and EGT trend after light-off?',
+      'Which spool (N1 or N2) is directly rotated by the Air Turbine Starter during engine start?',
+      'What immediate corrective procedure prevents thermal damage when a Hot Start develops?',
+    ],
+  },
+  {
+    id: 'ch-11',
+    number: 'Chapter 11',
+    title: 'Powerplant Architectures & Auxiliary Power Units (APU)',
+    category: 'Propulsion Systems',
+    estimatedMinutes: 45,
+    verifiedAgainstSyllabus: true,
+    powerplantLevel: 5,
+    powerplantLevels: [5],
+    objectives: [
+      'Compare operating principles and mission roles across Turbofan, Turbojet, Turboprop, and Turboshaft engines.',
+      'Explain Auxiliary Power Unit (APU) load compressor operation for ground bleed air and 400 Hz electrical power.',
+      'Match propulsion architectures, reduction gearboxes, and transmission requirements to airframe categories.',
+    ],
+    definitions: [
+      { term: 'APU (Auxiliary Power Unit)', definition: 'Self-contained onboard small gas turbine typically mounted in the tailcone supplying electrical power and compressed bleed air without external ground carts.' },
+      { term: 'Turboshaft Free Turbine', definition: 'Independent downstream turbine extracting nearly all exhaust energy to drive rotorcraft or APU shaft loads at near-constant RPM.' },
+    ],
+    subchapters: [
+      {
+        id: 'ch-11-s1',
+        title: '11.1 Turbofan, Turbojet, Turboprop & Turboshaft Comparison',
+        explanation: 'Although all four gas turbines share the Brayton cycle core, each optimizes how exhaust energy converts into propulsion across subsonic airliners, supersonic fighters, regional commuters, and helicopters.',
+        workingPrinciple: 'Turbojets accelerate core mass flow to peak velocity; High-Bypass Turbofans move massive cold duct air; Turboprops gear down turbine torque to high-efficiency propellers; Turboshafts deliver shaft torque to helicopter transmissions.',
+        keyComponents: ['High-Bypass Fan Cowl', 'Afterburner Variable Nozzle (Turbojet)', 'Planetary Reduction Gearbox (Turboprop)', 'Inlet Particle Separator & Free Turbine (Turboshaft)'],
+        maintenanceNotes: 'Verify turboprop chip detectors and rotorcraft freewheel sprag clutches alongside compressor water-wash intervals.',
+      },
+      {
+        id: 'ch-11-s2',
+        title: '11.2 Auxiliary Power Unit (APU) Bleed & Ground Electrical Power',
+        explanation: 'An APU enables gate self-sufficiency by running a constant-speed small gas turbine at 100% governing RPM to drive a 400 Hz AC generator and a dedicated load compressor for pneumatic main-engine starts and cabin air.',
+        workingPrinciple: 'Air enters an actuated tailcone intake door, feeds a centrifugal or axial-centrifugal compressor, spins the turbine connected to an accessory gearbox (generator + oil/fuel pumps), and delivers regulated bleed air to the pneumatic manifold.',
+        keyComponents: ['APU Intake Door Actuator', 'Centrifugal Load Compressor', '400 Hz APU Generator', 'Electronic Control Box (ECB)', 'Auto-Shutdown Overspeed/Fire Protections'],
+        maintenanceNotes: 'APU Electronic Control Boxes automatically command shutdown on overspeed, high EGT, low oil pressure, or APU compartment fire—check fault codes before clearing.',
+      },
+    ],
+    summary: 'Selecting between Turbofan, Turbojet, Turboprop, Turboshaft, and APU architectures aligns shaft power, jet momentum, and onboard pneumatic/electrical autonomy with aircraft mission.',
+    revisionQuestions: [
+      'Why does an APU regulate speed near 100% RPM continuously regardless of electrical or bleed demand?',
+      'Which gas turbine architecture delivers maximum propulsive efficiency below 400 knots using a geared propeller?',
+    ],
+  },
+  {
+    id: 'ch-12',
+    number: 'Chapter 12',
+    title: 'Powerplant Installation, Thrust Reversers & Fire Protection',
+    category: 'Maintenance Practices',
+    estimatedMinutes: 40,
+    verifiedAgainstSyllabus: true,
+    powerplantLevel: 6,
+    powerplantLevels: [6],
+    objectives: [
+      'Identify structural engine mount load paths, cowling latches, and aerodynamic firewall isolation zones.',
+      'Explain cascade and blocker-door thrust reverser operation plus maintenance lockout safety pins.',
+      'Trace dual-loop fire/overheat detection, master fire bell warnings, and dual Halon fire bottle discharge workflows.',
+    ],
+    definitions: [
+      { term: 'Thrust Reverser', definition: 'Cowling-integrated mechanical/hydraulic system redirecting bypass or exhaust airflow forward to assist deceleration after touchdown.' },
+      { term: 'Dual-Loop Fire Detection', definition: 'Two independent sensing loops (Loop A & Loop B) wired via AND/OR logic to detect nacelle fire or overheat while avoiding false alarms.' },
+    ],
+    subchapters: [
+      {
+        id: 'ch-12-s1',
+        title: '12.1 Engine Mounts, Cowlings & Thrust Reversers',
+        explanation: 'Forward and aft pylon mounts transfer tens of thousands of pounds of forward thrust, vertical gravity loads, and rotational torque into the wing pylon while isolating thermal expansion.',
+        workingPrinciple: 'Opening fan and core C-ducts gives rapid maintenance access; during landing, translating cowl sleeves deploy blocker doors that direct fan airflow forward through cascade vanes.',
+        keyComponents: ['Forward & Aft Thrust Mounts', 'Fireproof Titanium Firewall', 'Fan & Core Cowling Latches', 'Translating Cowl & Cascade Vanes', 'Lockout Pin Receptacle'],
+        maintenanceNotes: 'MANDATORY SAFETY: Always install mechanical Thrust Reverser Lockout Pins and deactivate isolation valves before working inside cowlings or reverser sleeves.',
+      },
+      {
+        id: 'ch-12-s2',
+        title: '12.2 Nacelle Fire Detection Loops & Dual Extinguisher Bottles',
+        explanation: 'High-pressure fuel, hot bleed air, and hydraulic fluids in close proximity require rapid cockpit fire warning and positive dual-shot suppression.',
+        workingPrinciple: 'Pneumatic or eutectic-salt sensing loops lower resistance or raise gas pressure under fire/overheat, ringing the fire bell and illuminating the Fire Switch. Pulling the handle isolates fuel, bleed, hydraulics, and generator; rotating arms and discharges Bottle 1 or Bottle 2 Halon agent.',
+        keyComponents: ['Continuous Fire/Overheat Loops A & B', 'Fire Bell & Master Warning Light', 'Engine Fire Pull Handle', 'Dual Squib Fire Bottles (Halon 1301)'],
+        maintenanceNotes: 'Test squib continuity only with approved intrinsically safe testers; verify fire bottle pressure gauge vs ambient temperature chart during pre-flight.',
+      },
+    ],
+    summary: 'Safe nacelle operation relies on statically determinate engine mounts, locked-out reversers during service, redundant fire loops, and disciplined dual-bottle fire suppression.',
+    revisionQuestions: [
+      'What four aircraft engine-supplied systems are isolated immediately when the Engine Fire Switch/Handle is pulled?',
+      'Why must thrust reverser lockout pins be installed prior to inspecting cascade vanes or cowling interiors?',
+    ],
+  },
+  {
+    id: 'ch-13',
+    number: 'Chapter 13',
+    title: 'Engine Condition Monitoring, Fault Diagnosis & Preservation',
+    category: 'Maintenance Practices',
+    estimatedMinutes: 45,
+    verifiedAgainstSyllabus: true,
+    powerplantLevel: 7,
+    powerplantLevels: [7],
+    diagramImage: INSPECT_TURBINE_THERMAL_IMG,
+    diagramCaption:
+      'Conceptual hot-section borescope and engine condition monitoring training reference; approved AMM/FIM limits govern all real inspections.',
+    objectives: [
+      'Interpret stabilized engine baselines, EGT margin drift, gradual degradation versus sudden step changes, and multi-parameter ECM trends.',
+      'Apply systematic fault isolation separating reported symptoms, observed indications, candidate hypotheses, corroborating evidence, and AMM/FIM verification.',
+      'Explain corrosion/moisture hazards, short-term vs. long-term engine preservation, opening protection, and mandatory depreservation FOD checks.',
+    ],
+    definitions: [
+      {
+        term: 'Engine Condition Monitoring (ECM)',
+        definition:
+          'Ongoing capture and trend comparison of stabilized engine parameters (such as N1, N2/N3, EGT, fuel flow, oil pressure/temp, and vibration) against an individual engine baseline to detect deterioration early.',
+      },
+      {
+        term: 'Trend Drift vs. Step Change',
+        definition:
+          'Gradual parameter drift over many cycles typically suggests progressive fouling or wear, whereas an abrupt step change between consecutive flights signals acute events such as FOD, mechanical shift, or sensor faults.',
+      },
+      {
+        term: 'Engine Preservation / Inhibition',
+        definition:
+          'Protective preparation of non-operating engines against corrosion, moisture condensation, and contamination using approved blanking covers, desiccants, and protective oil/fuel system inhibition per the AMM.',
+      },
+      {
+        term: 'Depreservation',
+        definition:
+          'Structured return-to-service workflow removing every intake/exhaust cover, plug, and desiccant pack (with strict FOD accountability), purging preservation fluids, inspecting systems, and performing approved functional checks.',
+      },
+    ],
+    subchapters: [
+      {
+        id: 'ch-13-s1',
+        title: '13.1 Engine Condition Monitoring and Trend Analysis',
+        explanation:
+          'An engine rarely fails without leaving thermal, aerodynamic, or mechanical footprints. By recording stabilized cruise or takeoff snapshots normalized for ambient conditions, Engine Condition Monitoring (ECM) tracks how an individual engine shifts relative to its own healthy baseline over time.',
+        workingPrinciple:
+          'Gradual upward EGT margin erosion paired with rising fuel flow and slight core speed sag often points to recoverable compressor fouling or gradual hot-section wear. In contrast, a sudden step jump in N1 or N2 vibration without gradual creep indicates an immediate event (such as FOD or rotor unbalance) requiring prompt maintenance escalation and AMM verification.',
+        keyComponents: [
+          'Stabilized ECM Baseline',
+          'EGT Margin Trend',
+          'Multi-Parameter Correlation (N1/N2/EGT/Fuel/Vib)',
+          'Compressor Wash & Borescope Escalation',
+        ],
+        maintenanceNotes:
+          'Always evaluate multiple correlated parameters together rather than reacting to a single isolated spike. All quantitative alert thresholds, trend action limits, and escalation steps belong strictly to the approved OEM/AMM documentation.',
+      },
+      {
+        id: 'ch-13-s2',
+        title: '13.2 Systematic Fault Isolation and Unsatisfactory Start Investigation',
+        explanation:
+          'Effective aircraft maintenance technicians never swap expensive modules from a single cockpit symptom alone. After an unsatisfactory start (Hot Start, Hung Start, No Light-Off, or Unstable Idle) or an in-flight snag, disciplined fault isolation moves logically from symptom to corroborated root cause.',
+        workingPrinciple:
+          'Technicians map the reported symptom and multi-gauge indication pattern into plausible candidate fault categories—such as fuel metering/nozzle asymmetry, ignition energy, pneumatic start airflow, bleed/VSV rigging, bearing/gearbox wear, or an indication/harness fault—then gather physical evidence via borescope inspection, Magnetic Chip Detectors (MCDs), filter ΔP indicators, and electrical continuity tests before confirming corrective action.',
+        keyComponents: [
+          'Reported Symptom vs. Confirmed Defect',
+          'Fault Isolation Manual (FIM) Tree',
+          'Borescope & MCD Evidence',
+          'Thermocouple / Harness Continuity Check',
+        ],
+        maintenanceNotes:
+          'Distinguish clearly between an instrumentation error (normal core indications alongside one erratic channel) and genuine gas-path or bearing distress. Confirm every diagnosis and dispatch limit in the approved AMM/FIM.',
+      },
+      {
+        id: 'ch-13-s3',
+        title: '13.3 Engine Preservation, Inhibition and Depreservation',
+        explanation:
+          'When an aircraft or spare powerplant remains inactive, atmospheric humidity, temperature cycling, coastal salt air, and residual combustion byproducts aggressively attack precision steel bearings, compressor blades, magnesium housings, and fuel control internals.',
+        workingPrinciple:
+          'Short-term storage protects parked engines using intake/exhaust blanking covers, drain plugs, desiccant packs, and periodic checks per approved schedules. Long-term storage adds internal oil and fuel system inhibition, sealed moisture barriers, and humidity indicator card monitoring. Returning an engine to service (depreservation) reverses every protective measure in strict sequence—including verified removal of all covers, streamers, plugs, and desiccant bags to prevent catastrophic FOD ingestion.',
+        keyComponents: [
+          'Intake & Exhaust Blanking Covers',
+          'Desiccant Packs & Humidity Indicator Card',
+          'Oil & Fuel System Inhibition',
+          'Preservation Status Tag / Logbook',
+          'Depreservation FOD Accountability Check',
+        ],
+        maintenanceNotes:
+          'Do not rely on generic durations or guessed preservative fluids: storage period classifications, allowable relative humidity readings, approved inhibiting oils/fluids, and ground test run schedules must strictly follow the engine/airframe AMM.',
+      },
+    ],
+    summary:
+      'Level 07 integrates ECM trend interpretation, multi-evidence fault isolation across mechanical and sensor domains, and corrosion-safe preservation/depreservation workflows anchored in approved AMM/FIM discipline.',
+    revisionQuestions: [
+      'Why does multi-parameter correlation prevent unnecessary hot-section removal when an EGT indication behaves erratically while N1, N2, fuel flow, and vibration stay steady?',
+      'What operational pattern distinguishes gradual compressor fouling from sudden fan leading-edge FOD on an ECM trend chart?',
+      'Why is verified physical accounting of every intake/exhaust blank and desiccant pack mandatory during engine depreservation?',
+    ],
+  },
+];
+
+export const APU_SPECIFICATIONS: ApuSpecification[] = [
+  {
+    id: 'apu-131-9b',
+    name: 'Honeywell 131-9B',
+    manufacturer: 'Honeywell Aerospace',
+    aircraftApplications: ['Boeing 737 NG', 'Airbus A320 Family (131-9A variant)'],
+    modelAvailability: 'data_profile_only',
+    architecture: 'Single-spool centrifugal gas turbine with integrated load compressor and 90 kVA 400 Hz generator',
+    pneumaticOutput: 'High-flow compressed bleed air (up to ~42–55 psi) for main engine air-turbine starters and dual cabin air conditioning packs',
+    electricalOutput: '115/200 V 3-phase 400 Hz AC up to 90 kVA continuous ground and in-flight backup power',
+    primaryFunctions: [
+      'Unassisted main-engine pneumatic starting without ground air carts',
+      'Ground cabin cooling/heating via environmental control packs',
+      'Standby in-flight 400 Hz electrical & bleed redundancy',
+    ],
+    safetyProtections: [
+      'Automatic ECB shutdown for overspeed, overtemperature (EGT), low oil pressure, or compartment fire',
+      'Dedicated Halon fire extinguisher bottle in tailcone enclosure',
+    ],
+    maintenanceNotes: 'Educational data specification only — verify tailcone intake door actuator rigging, oil filter delta-P indicator, and ECB fault history.',
+    powerplantLevel: 5,
+  },
+  {
+    id: 'apu-pw901a',
+    name: 'Pratt & Whitney Canada PW901A',
+    manufacturer: 'Pratt & Whitney Canada',
+    aircraftApplications: ['Boeing 747-400 Widebody'],
+    modelAvailability: 'data_profile_only',
+    architecture: 'Two-spool high-output auxiliary power unit driving twin 90 kVA AC generators and dedicated load compressor',
+    pneumaticOutput: 'High-mass bleed air supporting four-engine sequential pneumatic cross-bleed starts and widebody pack demand',
+    electricalOutput: 'Dual 90 kVA 115V 400 Hz brushless generators',
+    primaryFunctions: [
+      'Dual-channel ground electrical distribution for widebody avionics & galleys',
+      'High-volume pneumatic starting source for large high-bypass turbofans',
+    ],
+    safetyProtections: [
+      'Dual-loop fire detection with remote ground fire control panel shutoff',
+      'Electronic overspeed governor and oil scavenge chip monitoring',
+    ],
+    maintenanceNotes: 'Educational data specification only — confirm fire-bottle hydrostatic test dates and tailcone exhaust heat-shield integrity.',
+    powerplantLevel: 5,
   },
 ];
 
@@ -1443,6 +1781,81 @@ export const QUIZ_SETS: QuizSet[] = [
       },
     ],
   },
+  {
+    id: 'quiz-ecm-preservation',
+    title: 'Condition Monitoring, Fault Diagnosis & Preservation Quiz',
+    category: 'Maintenance Practices',
+    difficulty: 'Intermediate',
+    timeLimitMin: 12,
+    questions: [
+      {
+        id: 'qep-1',
+        format: 'Technical Scenario',
+        topic: 'Maintenance Practices',
+        prompt:
+          'Across six stabilized cruise snapshots, an engine shows gradual EGT climb and rising fuel flow with low vibration, and borescope inspection reveals salt/oil deposits on compressor airfoils with clean HPT blades. What is the most consistent interpretation?',
+        options: [
+          'Recoverable compressor fouling degrading efficiency (verify AMM compressor water-wash procedure)',
+          'Immediate catastrophic N1 fan blade fracture',
+          'Purely an exterior cowling latch misalignment',
+          'Broken piston magneto P-lead',
+        ],
+        correctAnswer:
+          'Recoverable compressor fouling degrading efficiency (verify AMM compressor water-wash procedure)',
+        explanation:
+          'Gradual thermal and fuel-burn drift paired with compressor airfoil contamination and clean hot-section hardware points to compressor fouling rather than acute structural FOD.',
+        marks: 10,
+      },
+      {
+        id: 'qep-2',
+        format: 'MCQ',
+        topic: 'Maintenance Practices',
+        prompt:
+          'If cockpit EGT drops erratically while N1, N2, fuel flow, oil pressure, and vibration remain rock steady, what should a technician check before condemning the turbine section?',
+        options: [
+          'EGT thermocouple harness continuity, connectors, and indication wiring per the FIM/AMM',
+          'Replace the entire low-pressure fan module immediately',
+          'Disconnect the nacelle fire detection bottles',
+          'Perform a long-term fuel system inhibition',
+        ],
+        correctAnswer:
+          'EGT thermocouple harness continuity, connectors, and indication wiring per the FIM/AMM',
+        explanation:
+          'Systematic fault isolation cross-checks independent gauges; when all other thermodynamic parameters stay normal, sensor/harness integrity must be verified first.',
+        marks: 10,
+      },
+      {
+        id: 'qep-3',
+        format: 'True/False',
+        topic: 'Maintenance Practices',
+        prompt:
+          'During engine depreservation, removing all intake/exhaust blanking covers, plugs, and desiccant bags must be verified and accounted for before motoring or starting the engine.',
+        options: ['True', 'False'],
+        correctAnswer: 'True',
+        explanation:
+          'Leaving any preservation cover, plug, or desiccant pouch inside an intake or exhaust path causes immediate severe Foreign Object Damage (FOD) or blockage on start.',
+        marks: 10,
+      },
+      {
+        id: 'qep-4',
+        format: 'MCQ',
+        topic: 'Maintenance Practices',
+        prompt:
+          'Where must a technician obtain exact storage-period thresholds, approved preservation fluids, and humidity indicator action criteria for a specific engine?',
+        options: [
+          'From the applicable approved Aircraft Maintenance Manual (AMM) or OEM preservation schedule',
+          'From a generic universal rule of thumb applied across all turbine models',
+          'By estimating visually without logging preservation status',
+          'From passenger cabin safety placards',
+        ],
+        correctAnswer:
+          'From the applicable approved Aircraft Maintenance Manual (AMM) or OEM preservation schedule',
+        explanation:
+          'Exact storage intervals, preservative specifications, and humidity limits differ by engine type and environment and are governed strictly by approved OEM/AMM documentation.',
+        marks: 10,
+      },
+    ],
+  },
 ];
 
 export const INSPECTION_SCENARIOS: InspectionScenario[] = [
@@ -1537,12 +1950,16 @@ export const FLASHCARDS: FlashcardItem[] = [
   { id: 'fl-6', category: 'Piston Engines', term: 'Magneto P-Lead', definition: 'Grounding wire connecting the cockpit ignition switch to the magneto primary coil; grounding kills spark.', formulaOrHint: 'Broken P-lead = Live/Hot Magneto!' },
   { id: 'fl-7', category: 'Human Factors', term: 'FOD (Foreign Object Debris)', definition: 'Loose tools, fasteners, or runway debris posing ingestion or flight-control jam hazards.', formulaOrHint: 'Prevented by shadowed toolboxes & ramp sweeps' },
   { id: 'fl-8', category: 'Thermodynamics', term: 'Brayton Cycle', definition: 'Constant-pressure thermodynamic cycle of gas turbines: compression, constant-pressure heat addition, expansion.', formulaOrHint: 'Contrast with constant-volume Otto cycle' },
+  { id: 'fl-9', category: 'Maintenance Practices', term: 'Trend Drift vs. Step Change', definition: 'Gradual multi-cycle parameter creep (e.g., fouling) contrasted with an abrupt single-flight shift (e.g., FOD or sensor failure).', formulaOrHint: 'Correlate multiple ECM parameters + AMM verification' },
+  { id: 'fl-10', category: 'Maintenance Practices', term: 'Engine Depreservation', definition: 'Return-to-service sequence removing all covers, plugs, and desiccants, purging inhibitor fluids, inspecting, and performing approved run checks.', formulaOrHint: 'Count every blank & desiccant pack to prevent FOD' },
 ];
 
 export const GLOSSARY_TERMS: GlossaryItem[] = [
   { term: 'Aircraft Maintenance Manual', abbr: 'AMM', category: 'Maintenance Practices', definition: 'Manufacturer-approved technical manual detailing procedures, tolerances, and component servicing.' },
   { term: 'Active Clearance Control', abbr: 'ACC', category: 'Propulsion Systems', definition: 'System routing cool air onto turbine casings to thermally shrink clearances and improve efficiency.' },
   { term: 'Center of Gravity', abbr: 'CG', category: 'Aircraft Structures', definition: 'Balance point where total aircraft weight acts downward; computed as Total Moment divided by Total Weight.' },
+  { term: 'Depreservation', abbr: 'DEPRES', category: 'Maintenance Practices', definition: 'Controlled return-to-service process reversing storage inhibition, removing protective blanks/desiccants, and verifying normal operation per AMM.' },
+  { term: 'Engine Condition Monitoring', abbr: 'ECM', category: 'Maintenance Practices', definition: 'Systematic comparison of stabilized engine parameters against baseline trends to detect fouling, wear, or faults early.' },
   { term: 'Exhaust Gas Temperature', abbr: 'EGT', category: 'Gas Turbine Engines', definition: 'Thermocouple-measured gas temperature downstream of HPT/LPT stages used to monitor thermal stress.' },
   { term: 'Full Authority Digital Engine Control', abbr: 'FADEC', category: 'Gas Turbine Engines', definition: 'Dual-channel digital computer regulating fuel metering, VSVs, bleed valves, and start protection.' },
   { term: 'Foreign Object Damage', abbr: 'FOD', category: 'Aviation Safety', definition: 'Physical blade or airframe damage caused by ingestion or impact of loose objects.' },
@@ -1753,55 +2170,17 @@ export const SAMPLE_LEADERBOARD: LeaderboardEntry[] = [
   },
 ];
 
-export const LECTURER_CONTACTS: LecturerContact[] = [
-  {
-    uid: 'lecturer-faridah',
-    fullName: 'Pn. Faridah Hanim Yusoff',
-    title: 'Aircraft Maintenance Lecturer (CAAM ATO)',
-    university: 'PBS — Politeknik Banting Selangor',
-    specialty: 'Airframe, Piston & Gas Turbine Practical (DAM)',
-  },
-  {
-    uid: 'lecturer-amirul',
-    fullName: 'Capt. Amirul Syafiq',
-    title: 'Senior Powerplant Lecturer',
-    university: 'UTHM — Universiti Tun Hussein Onn Malaysia',
-    specialty: 'Gas Turbine Engines & Borescope Inspection',
-  },
-  {
-    uid: 'lecturer-zainal',
-    fullName: 'Ir. Dr. Zainal Abidin',
-    title: 'Associate Professor (Aerospace)',
-    university: 'UTM — Universiti Teknologi Malaysia',
-    specialty: 'Propulsion Thermodynamics & Compressors',
-  },
-  {
-    uid: 'lecturer-nurul',
-    fullName: 'Prof. Madya Dr. Nurul Huda',
-    title: 'Structures & NDT Coordinator',
-    university: 'UPM — Universiti Putra Malaysia',
-    specialty: 'Aircraft Structures, Weight & Balance, NDT',
-  },
-  {
-    uid: 'lecturer-azlan',
-    fullName: 'Dr. Azlan Shah',
-    title: 'Academy Lead & Academic Advisor',
-    university: 'USM — Universiti Sains Malaysia',
-    specialty: 'Avionics, 400 Hz Electrical & Human Factors',
-  },
-];
-
 export const INITIAL_DEMO_MESSAGES: DirectMessage[] = [
   {
     id: 'dm-1',
-    threadId: 'demo-student_lecturer-amirul',
-    participants: ['demo-student', 'lecturer-amirul'],
-    senderId: 'lecturer-amirul',
-    senderName: 'Capt. Amirul Syafiq',
-    senderRole: 'lecturer',
+    threadId: 'demo-student_demo-top-1',
+    participants: ['demo-student', 'demo-top-1'],
+    senderId: 'demo-top-1',
+    senderName: 'Nurul Aisyah Rahman',
+    senderRole: 'student',
     recipientId: 'demo-student',
     recipientName: 'Aiman Hakimi (Demo Student)',
-    body: 'Assalamualaikum & welcome! Text me here anytime if you get stuck on turbine EGT limits, compressor stall calculations, or inspection checklists.',
+    body: 'Assalamualaikum coursemate! Ready to revise turbine EGT limits and compressor stall calculations for our UTHM cohort?',
     createdAt: '2026-11-28T07:30:00Z',
   },
 ];

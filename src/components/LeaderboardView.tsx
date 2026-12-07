@@ -1,6 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { Award, Medal, Trophy, UserCheck, UserPlus } from 'lucide-react';
 import { FriendConnection, LeaderboardEntry } from '../types/aerolearn';
+import { CareerRankEvaluation } from '../types/careerRank';
+import { evaluateLeaderboardPeerRank } from '../lib/careerRank';
+import { evaluateStudentLevel } from '../lib/gamification';
+import { CareerRankBadge } from './career/CareerRankBadge';
+import { aeroAudio } from '../lib/audio';
+import {
+  AeroAnimatedNumber,
+  AeroButton,
+  AeroMetadataLine,
+  AeroPageHeader,
+  AeroPanel,
+  AeroStaggerGroup,
+  AeroStaggerItem,
+  AeroStatusBadge,
+  AeroTabs,
+} from './ui';
 
 interface LeaderboardViewProps {
   rankedEntries: LeaderboardEntry[];
@@ -12,6 +28,7 @@ interface LeaderboardViewProps {
   onChangeTimeframe: (tf: 'global' | 'weekly' | 'monthly') => void;
   onQuickConnect: (peer: LeaderboardEntry) => void;
   isDemoMode: boolean;
+  currentUserCareerRank?: CareerRankEvaluation | null;
 }
 
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
@@ -24,8 +41,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   onChangeTimeframe,
   onQuickConnect,
   isDemoMode,
+  currentUserCareerRank,
 }) => {
-  const [scope, setScope] = useState<'all' | 'ipta' | 'class'>('all');
+  const [scope, setScope] = useState<'all' | 'ipta' | 'class'>('ipta');
 
   const connectionStatusByUid = useMemo(() => {
     const map = new Map<string, FriendConnection['status']>();
@@ -68,162 +86,259 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Academy Leaderboard &amp; Achievement Standings
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Rankings calculated dynamically from verified quiz marks, problem-solving accuracy, chapter completions, and inspections.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
-            {(['global', 'weekly', 'monthly'] as const).map((tf) => (
-              <button
-                key={tf}
-                onClick={() => onChangeTimeframe(tf)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md capitalize cursor-pointer ${
-                  timeframe === tf
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tf}
-              </button>
-            ))}
+      <AeroPageHeader
+        theme="leaderboard"
+        eyebrow="Cohort Standings"
+        title="Academy Leaderboard & Achievement Standings"
+        description="Rankings calculated dynamically from verified quiz marks, problem-solving accuracy, chapter completions, and inspections."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <AeroTabs
+              ariaLabel="Leaderboard timeframe"
+              value={timeframe}
+              onChange={onChangeTimeframe}
+              items={[
+                { id: 'global', label: 'All Time' },
+                { id: 'weekly', label: 'Weekly' },
+                { id: 'monthly', label: 'Monthly' },
+              ]}
+            />
+            <AeroTabs
+              ariaLabel="Leaderboard cohort scope"
+              value={scope}
+              onChange={setScope}
+              items={[
+                { id: 'all', label: 'Global' },
+                { id: 'ipta', label: 'My Campus' },
+                { id: 'class', label: 'My Class' },
+              ]}
+            />
           </div>
+        }
+      />
 
-          <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
-            <button
-              onClick={() => setScope('all')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                scope === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              Global
-            </button>
-            <button
-              onClick={() => setScope('ipta')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                scope === 'ipta' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              My Campus
-            </button>
-            <button
-              onClick={() => setScope('class')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-                scope === 'class' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              My Class
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {isDemoMode && (
-        <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-700">
-          Sample Demo Mode: Classmate entries across Malaysian IPTAs &amp; Politeknik shown alongside your live local session score. Sign in with Google to compete on the persistent Firestore academy leaderboard.
-        </div>
-      )}
+      <AeroPanel variant="subtle" padding="compact" className="text-xs text-[var(--aero-text-secondary)] leading-relaxed">
+        {isDemoMode
+          ? 'Sample Demo Mode: Classmate entries across Malaysian IPTAs & Politeknik shown alongside your live local session score. Sign in with Google to compete on the persistent Firestore academy leaderboard.'
+          : 'Privacy & Integrity Notice: Standings default to your campus cohort; Global view shows peers who opted in via Settings. XP and Career Rank are self-study indicators, not official university grades.'}
+      </AeroPanel>
 
       {/* Top 3 Podium Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <AeroStaggerGroup
+        key={`${timeframe}-${scope}`}
+        className="grid grid-cols-1 md:grid-cols-3 gap-4"
+      >
         {topThree.map((entry, idx) => {
           const isMe = entry.uid === currentUserId;
           const placeLabel = idx === 0 ? '1st Place' : idx === 1 ? '2nd Place' : '3rd Place';
+          const peerEvaluation =
+            !isMe || !currentUserCareerRank ? evaluateLeaderboardPeerRank(entry) : null;
+          const cardRank =
+            isMe && currentUserCareerRank ? currentUserCareerRank.currentRank : peerEvaluation!.rank;
+          const cardIsProvisional =
+            isMe && currentUserCareerRank ? currentUserCareerRank.status !== 'verified' : true;
+          const cardStatusLabel =
+            isMe && currentUserCareerRank ? currentUserCareerRank.statusLabel : 'Provisional';
+
+          const cardLevel = evaluateStudentLevel(entry.xp);
+          const isFirst = idx === 0;
           return (
-            <div
-              key={entry.uid}
-              className={`rounded-2xl p-5 border flex flex-col justify-between gap-4 ${
-                idx === 0
-                  ? 'bg-[#0B192C] text-white border-[#0B192C]'
-                  : isMe
-                    ? 'bg-sky-50 border-sky-400 text-slate-900'
-                    : 'bg-white border-slate-200 text-slate-900'
-              }`}
-            >
+            <AeroStaggerItem key={entry.uid} className="h-full">
+              <div
+                className={`h-full rounded-[var(--aero-radius-xl)] p-5 border flex flex-col justify-between gap-4 aero-transition hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 ${
+                  isFirst
+                    ? 'bg-gradient-to-br from-[#13201E] via-[#172826] to-[#231D12] aero-blueprint-grid text-white border-amber-400/60 shadow-[var(--aero-shadow-glow-amber)]'
+                    : isMe
+                      ? 'bg-[var(--aero-info-soft)] border-[var(--aero-secondary)] text-[var(--aero-text-primary)] shadow-[var(--aero-shadow-sm)]'
+                      : 'bg-[var(--aero-surface)] border-[var(--aero-border)] text-[var(--aero-text-primary)] shadow-[var(--aero-shadow-sm)]'
+                }`}
+              >
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div
-                    className={`text-xs font-semibold ${
-                      idx === 0 ? 'text-amber-400' : 'text-sky-700'
-                    }`}
-                  >
-                    {placeLabel} {isMe ? '· You' : ''}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`text-xs font-semibold ${
+                        isFirst ? 'text-amber-400' : 'text-[var(--aero-accent-text)]'
+                      }`}
+                    >
+                      {placeLabel} {isMe ? '· You' : ''}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-[var(--aero-radius-full)] border font-mono tabular-nums text-[10px] font-semibold ${
+                        isFirst
+                          ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                          : cardLevel.tierBadgeClasses
+                      }`}
+                    >
+                      Lv {cardLevel.level} · {cardLevel.tierName}
+                    </span>
                   </div>
-                  <div className="text-lg font-display font-semibold mt-1">
+                  <div className="text-lg font-display font-semibold mt-1 truncate">
                     {entry.fullName}
                   </div>
-                  <div className={`text-xs ${idx === 0 ? 'text-slate-300' : 'text-slate-500'}`}>
+                  <div
+                    className={`text-xs truncate ${
+                      isFirst ? 'text-slate-300' : 'text-[var(--aero-text-muted)]'
+                    }`}
+                  >
                     {entry.studentId} · {entry.university?.split('—')[0].trim() || 'IPTA'} ·{' '}
                     {entry.course}
                   </div>
                 </div>
-                {idx === 0 ? (
+                {isFirst ? (
                   <Trophy className="w-7 h-7 text-amber-400 shrink-0" />
                 ) : (
                   <Medal
                     className={`w-6 h-6 shrink-0 ${
-                      idx === 1 ? 'text-slate-400' : 'text-amber-600'
+                      idx === 1 ? 'text-slate-400' : 'text-[var(--aero-highlight)]'
                     }`}
                   />
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-current/10 text-xs">
+              <div
+                className={`flex items-center gap-2.5 px-3 py-2 rounded-[var(--aero-radius-lg)] border ${
+                  isFirst
+                    ? 'bg-[#06101E]/60 border-[#1E3352]'
+                    : 'bg-[var(--aero-surface-subtle)] border-[var(--aero-border)]'
+                }`}
+              >
+                <div className="p-1 rounded-[var(--aero-radius-md)] bg-[#0B192C] shrink-0">
+                  <CareerRankBadge rank={cardRank} size="xs" provisional={cardIsProvisional} />
+                </div>
+                <div className="min-w-0">
+                  <div
+                    className={`text-xs font-semibold truncate ${
+                      isFirst ? 'text-white' : 'text-[var(--aero-text-primary)]'
+                    }`}
+                  >
+                    {cardRank.shortTitle}
+                  </div>
+                  <div
+                    className={`text-[10px] font-mono tabular-nums ${
+                      isFirst
+                        ? cardIsProvisional
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
+                        : cardIsProvisional
+                          ? 'text-[var(--aero-warning-text)]'
+                          : 'text-[var(--aero-success-text)]'
+                    }`}
+                  >
+                    {cardRank.code} · {cardStatusLabel}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className={`grid grid-cols-3 gap-2 pt-3 border-t text-xs ${
+                  isFirst ? 'border-[#1E3352]' : 'border-[var(--aero-border)]'
+                }`}
+              >
                 <div>
-                  <div className={idx === 0 ? 'text-slate-400' : 'text-slate-500'}>XP</div>
-                  <div className="font-mono-num font-semibold text-sm">
-                    {getScoreValue(entry).toLocaleString()}
+                  <div className={isFirst ? 'text-slate-300' : 'text-[var(--aero-text-muted)]'}>
+                    XP
+                  </div>
+                  <div className="font-mono tabular-nums font-semibold text-sm">
+                    <AeroAnimatedNumber value={getScoreValue(entry)} />
                   </div>
                 </div>
                 <div>
-                  <div className={idx === 0 ? 'text-slate-400' : 'text-slate-500'}>Marks</div>
-                  <div className="font-mono-num font-semibold text-sm">{entry.totalMarks}</div>
+                  <div className={isFirst ? 'text-slate-300' : 'text-[var(--aero-text-muted)]'}>
+                    Marks
+                  </div>
+                  <div className="font-mono tabular-nums font-semibold text-sm">
+                    <AeroAnimatedNumber value={entry.totalMarks} />
+                  </div>
                 </div>
                 <div>
-                  <div className={idx === 0 ? 'text-slate-400' : 'text-slate-500'}>Avg Quiz</div>
-                  <div className="font-mono-num font-semibold text-sm">{entry.avgQuizScore}%</div>
+                  <div className={isFirst ? 'text-slate-300' : 'text-[var(--aero-text-muted)]'}>
+                    Avg Quiz
+                  </div>
+                  <div className="font-mono tabular-nums font-semibold text-sm">
+                    <AeroAnimatedNumber
+                      value={entry.avgQuizScore}
+                      format={(n) => `${Math.round(n)}%`}
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div className={`text-[11px] ${idx === 0 ? 'text-sky-300' : 'text-slate-600'}`}>
+              <div
+                className={`text-[11px] truncate ${
+                  isFirst ? 'text-sky-300' : 'text-[var(--aero-text-muted)]'
+                }`}
+              >
                 {entry.badges.length > 0 ? entry.badges.join(' · ') : 'Rising Trainee'}
               </div>
-            </div>
+              </div>
+            </AeroStaggerItem>
           );
         })}
-      </div>
+      </AeroStaggerGroup>
 
       {/* Personal Rank Summary */}
       {myEntry && (
-        <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2.5 font-medium text-slate-900">
-            <Award className="w-5 h-5 text-sky-700" />
-            <span>
-              Your Current Position: <strong className="font-mono-num">#{myIndex + 1}</strong> of{' '}
-              {filteredList.length} students
-            </span>
+        <div className="bg-[var(--aero-info-soft)] border border-[var(--aero-info-border)] rounded-[var(--aero-radius-lg)] p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-3 font-medium text-[var(--aero-text-primary)]">
+            {currentUserCareerRank ? (
+              <div className="p-1 rounded-[var(--aero-radius-md)] bg-[#0B192C] shrink-0">
+                <CareerRankBadge
+                  rank={currentUserCareerRank.currentRank}
+                  size="sm"
+                  provisional={currentUserCareerRank.status !== 'verified'}
+                />
+              </div>
+            ) : (
+              <Award className="w-5 h-5 text-[var(--aero-secondary)] shrink-0" />
+            )}
+            <div>
+              <div>
+                Your Current Position:{' '}
+                <strong className="font-mono tabular-nums">#{myIndex + 1}</strong> of{' '}
+                {filteredList.length} students
+              </div>
+              {currentUserCareerRank && (
+                <AeroMetadataLine
+                  items={[
+                    currentUserCareerRank.currentRank.title,
+                    <span
+                      key="status"
+                      className={
+                        currentUserCareerRank.status === 'verified'
+                          ? 'text-[var(--aero-success-text)] font-medium'
+                          : 'text-[var(--aero-warning-text)] font-medium'
+                      }
+                    >
+                      {currentUserCareerRank.statusLabel}
+                    </span>,
+                  ]}
+                  className="mt-0.5 text-[11px]"
+                />
+              )}
+            </div>
           </div>
-          <div className="text-slate-700 font-mono-num">
-            {getScoreValue(myEntry).toLocaleString()} XP · {myEntry.totalMarks} Total Marks ·{' '}
-            {myEntry.quizzesCompleted} Quizzes · {myEntry.avgQuizScore}% Avg
+          <div className="text-[var(--aero-text-secondary)] font-mono tabular-nums flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded-[var(--aero-radius-full)] bg-[var(--aero-surface)] border border-[var(--aero-border)] text-[var(--aero-accent-text)] font-semibold">
+              Lv {evaluateStudentLevel(myEntry.xp).level} · {evaluateStudentLevel(myEntry.xp).tierName}
+            </span>
+            <span>
+              {getScoreValue(myEntry).toLocaleString()} XP · {myEntry.totalMarks} Total Marks ·{' '}
+              {myEntry.quizzesCompleted} Quizzes · {myEntry.avgQuizScore}% Avg
+            </span>
           </div>
         </div>
       )}
 
       {/* Full Rankings Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 overflow-x-auto">
+      <AeroPanel className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-200 text-slate-500">
+            <tr className="border-b border-[var(--aero-border)] text-[var(--aero-text-muted)]">
               <th className="py-2.5 pr-3 font-medium">Rank</th>
               <th className="py-2.5 px-3 font-medium">Student</th>
               <th className="py-2.5 px-3 font-medium">IPTA / Politeknik &amp; Programme</th>
+              <th className="py-2.5 px-3 font-medium">Career Rank</th>
               <th className="py-2.5 px-3 font-medium text-right">Quizzes</th>
               <th className="py-2.5 px-3 font-medium text-right">Avg Score</th>
               <th className="py-2.5 px-3 font-medium text-right">Marks</th>
@@ -236,52 +351,107 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             {filteredList.map((entry, idx) => {
               const isMe = entry.uid === currentUserId;
               const connStatus = connectionStatusByUid.get(entry.uid);
+              const peerEval =
+                !isMe || !currentUserCareerRank ? evaluateLeaderboardPeerRank(entry) : null;
+              const rowRank =
+                isMe && currentUserCareerRank ? currentUserCareerRank.currentRank : peerEval!.rank;
+              const rowProvisional =
+                isMe && currentUserCareerRank ? currentUserCareerRank.status !== 'verified' : true;
+              const rowStatusText =
+                isMe && currentUserCareerRank ? currentUserCareerRank.statusLabel : 'Provisional';
+              const rowLevel = evaluateStudentLevel(entry.xp);
               return (
                 <tr
                   key={entry.uid}
-                  className={`border-b border-slate-100 ${
-                    isMe ? 'bg-sky-50/70 font-medium' : 'hover:bg-slate-50'
+                  className={`border-b border-[var(--aero-border)] aero-transition ${
+                    isMe
+                      ? 'bg-[var(--aero-info-soft)] font-medium'
+                      : 'hover:bg-[var(--aero-surface-subtle)]'
                   }`}
                 >
-                  <td className="py-3 pr-3 font-mono-num font-semibold text-slate-900">
+                  <td className="py-3 pr-3 font-mono tabular-nums font-semibold text-[var(--aero-text-primary)]">
                     #{idx + 1}
                   </td>
-                  <td className="py-3 px-3 text-slate-900">
-                    {entry.fullName} {isMe ? '(You)' : ''}
-                    <div className="text-[11px] text-slate-500 font-mono-num">{entry.studentId}</div>
+                  <td className="py-3 px-3 text-[var(--aero-text-primary)]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>
+                        {entry.fullName} {isMe ? '(You)' : ''}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-[var(--aero-radius-sm)] border font-mono tabular-nums text-[10px] font-semibold ${rowLevel.tierBadgeClasses}`}
+                      >
+                        Lv {rowLevel.level}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--aero-text-muted)] font-mono tabular-nums">
+                      {entry.studentId} · {rowLevel.tierName}
+                    </div>
                   </td>
-                  <td className="py-3 px-3 text-slate-600">
-                    <div className="font-medium text-slate-800">
+                  <td className="py-3 px-3 text-[var(--aero-text-secondary)]">
+                    <div className="font-medium text-[var(--aero-text-primary)]">
                       {entry.university?.split('—')[0].trim() || 'Malaysian IPTA'}
                     </div>
-                    <div className="text-[11px] text-slate-500">{entry.course}</div>
+                    <div className="text-[11px] text-[var(--aero-text-muted)]">{entry.course}</div>
                   </td>
-                  <td className="py-3 px-3 text-right font-mono-num">{entry.quizzesCompleted}</td>
-                  <td className="py-3 px-3 text-right font-mono-num">{entry.avgQuizScore}%</td>
-                  <td className="py-3 px-3 text-right font-mono-num">{entry.totalMarks}</td>
-                  <td className="py-3 px-3 text-right font-mono-num font-semibold text-sky-700">
+                  <td className="py-3 px-3">
+                    <div className="flex items-center gap-2 min-w-[165px]">
+                      <div className="p-0.5 rounded-[var(--aero-radius-sm)] bg-[#0B192C] shrink-0">
+                        <CareerRankBadge rank={rowRank} size="xs" provisional={rowProvisional} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-medium text-[var(--aero-text-primary)] truncate">
+                          {rowRank.shortTitle}
+                        </div>
+                        <div
+                          className={`text-[10px] font-mono tabular-nums ${
+                            rowProvisional
+                              ? 'text-[var(--aero-warning-text)]'
+                              : 'text-[var(--aero-success-text)]'
+                          }`}
+                        >
+                          {rowRank.code} · {rowStatusText}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums text-[var(--aero-text-secondary)]">
+                    {entry.quizzesCompleted}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums text-[var(--aero-text-secondary)]">
+                    {entry.avgQuizScore}%
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums text-[var(--aero-text-secondary)]">
+                    {entry.totalMarks}
+                  </td>
+                  <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold text-[var(--aero-accent-text)]">
                     {getScoreValue(entry).toLocaleString()}
                   </td>
-                  <td className="py-3 px-3 text-slate-600 max-w-xs truncate">
+                  <td className="py-3 px-3 text-[var(--aero-text-muted)] max-w-xs truncate">
                     {entry.badges.join(' · ') || '—'}
                   </td>
                   <td className="py-3 pl-3 text-right">
                     {isMe ? (
-                      <span className="text-[11px] text-slate-400">—</span>
+                      <span className="text-[11px] text-[var(--aero-text-muted)]">—</span>
                     ) : connStatus === 'accepted' ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-                        <UserCheck className="w-3.5 h-3.5" /> Friend
-                      </span>
+                      <AeroStatusBadge
+                        tone="nominal"
+                        label="Friend"
+                        icon={<UserCheck className="w-3 h-3 shrink-0" />}
+                      />
                     ) : connStatus === 'pending' ? (
-                      <span className="text-[11px] text-amber-700 font-medium">Pending</span>
+                      <AeroStatusBadge tone="warning" label="Pending" />
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => onQuickConnect(entry)}
-                        className="px-2.5 py-1 rounded-lg bg-[#0B192C] text-white text-[11px] font-medium hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                      <AeroButton
+                        variant="navy"
+                        size="sm"
+                        onClick={() => {
+                          aeroAudio.playUiSound('confirm');
+                          onQuickConnect(entry);
+                        }}
+                        leftIcon={<UserPlus className="w-3 h-3" />}
                       >
-                        <UserPlus className="w-3 h-3" /> Add
-                      </button>
+                        Add
+                      </AeroButton>
                     )}
                   </td>
                 </tr>
@@ -289,7 +459,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             })}
           </tbody>
         </table>
-      </div>
+      </AeroPanel>
     </div>
   );
 };
+

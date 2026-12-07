@@ -1,9 +1,17 @@
-export type UserRole = 'student' | 'lecturer' | 'admin';
+export type UserRole = 'student' | 'lecturer' | 'institution_admin' | 'super_admin' | 'admin';
 
 export type ViewId =
   | 'dashboard'
-  | 'my-learning'
+  | 'powerplant-hub'
+  | 'cycle-builder'
+  | 'build-the-engine'
+  | 'oil-journey'
+  | 'engine-type-sorter'
+  | 'start-up-simulator'
+  | 'fire-emergency-mission'
+  | 'fault-detective'
   | 'chapter-notes'
+  | 'aircraft-hangar'
   | 'engine-lab'
   | 'repair-bay'
   | 'problem-solving'
@@ -13,11 +21,13 @@ export type ViewId =
   | 'weakness-analysis'
   | 'ai-assistant'
   | 'my-progress'
+  | 'certificates'
   | 'study-planner'
   | 'flashcards-glossary'
   | 'forum'
   | 'friends'
   | 'admin-panel'
+  | 'admin-portal'
   | 'settings';
 
 export interface UserProfile {
@@ -36,6 +46,18 @@ export interface UserProfile {
   bookmarkedNotes: string[];
   bookmarkedComponents: string[];
   isDemo?: boolean;
+  institutionId?: string;
+  leaderboardOptIn?: boolean;
+  onlineStatusOptIn?: boolean;
+  programmeId?: string;
+  cohortId?: string;
+  currentSemesterNumber?: number;
+  curriculumVerificationStatus?:
+    | 'proposed'
+    | 'pending_verification'
+    | 'institution_verified'
+    | 'superseded'
+    | 'draft';
 }
 
 export interface MalaysianIptaOption {
@@ -44,6 +66,7 @@ export interface MalaysianIptaOption {
   campus: string;
   institutionType: 'IPTA' | 'Politeknik';
   courses: string[];
+  institutionId?: string;
 }
 
 export interface FriendConnection {
@@ -63,14 +86,6 @@ export interface FriendConnection {
   updatedAt: string;
 }
 
-export interface LecturerContact {
-  uid: string;
-  fullName: string;
-  title: string;
-  university: string;
-  specialty: string;
-}
-
 export interface DirectMessage {
   id: string;
   threadId: string;
@@ -80,6 +95,7 @@ export interface DirectMessage {
   senderRole: UserRole;
   recipientId: string;
   recipientName: string;
+  institutionId?: string;
   body: string;
   createdAt: string;
 }
@@ -89,6 +105,8 @@ export interface LeaderboardEntry {
   fullName: string;
   studentId: string;
   university?: string;
+  institutionId?: string;
+  isPublicOptIn?: boolean;
   course: string;
   xp: number;
   totalMarks: number;
@@ -127,7 +145,11 @@ export interface Chapter {
   diagramImage?: string;
   diagramCaption?: string;
   verifiedAgainstSyllabus: boolean;
+  powerplantLevel?: PowerplantLevelNumber;
+  powerplantLevels?: PowerplantLevelNumber[];
   isCustom?: boolean;
+  institutionId?: string;
+  classId?: string;
 }
 
 export type DifficultyLevel = 'Beginner' | 'Intermediate' | 'Advanced';
@@ -159,13 +181,18 @@ export interface QuizSet {
   difficulty: DifficultyLevel;
   timeLimitMin: number;
   isExam?: boolean;
+  powerplantLevels?: PowerplantLevelNumber[];
   questions: QuizQuestion[];
   isCustom?: boolean;
+  institutionId?: string;
+  classId?: string;
 }
 
 export interface QuizAttempt {
   id: string;
   userId: string;
+  institutionId?: string;
+  classId?: string;
   quizId: string;
   quizTitle: string;
   category: string;
@@ -192,11 +219,14 @@ export interface EngineeringProblem {
   tolerance: number;
   steps: string[];
   explanation: string;
+  powerplantLevels?: PowerplantLevelNumber[];
 }
 
 export interface ProblemAttempt {
   id: string;
   userId: string;
+  institutionId?: string;
+  classId?: string;
   problemId: string;
   category: string;
   difficulty: DifficultyLevel;
@@ -246,6 +276,7 @@ export interface EngineModelSpec {
   application: string;
   description: string;
   glbNote: string;
+  powerplantLevels?: PowerplantLevelNumber[];
   components: EngineComponentSpec[];
 }
 
@@ -274,11 +305,14 @@ export interface InspectionScenario {
   focusAreas: { xPct: number; yPct: number; label: string; note: string }[];
   checklist: InspectionCheckItem[];
   expectedDefects: string[];
+  powerplantLevels?: PowerplantLevelNumber[];
 }
 
 export interface InspectionReport {
   id: string;
   userId: string;
+  institutionId?: string;
+  classId?: string;
   studentName: string;
   engineModel: string;
   category: string;
@@ -288,6 +322,34 @@ export interface InspectionReport {
   observations: string;
   overallAssessment: string;
   createdAt: string;
+}
+
+export interface RepairSession {
+  id: string;
+  sessionCode: string;
+  engineType: 'turbofan' | 'turbojet' | 'turboprop' | 'turboshaft' | 'piston';
+  status: 'waiting' | 'active' | 'completed';
+  hostId: string;
+  hostName: string;
+  guestId: string;
+  guestName: string;
+  participantIds: string[];
+  identifiedDefects: string[];
+  repairedDefects: string[];
+  hostTool: string;
+  hostAction: string;
+  hostDefectId: string;
+  hostPosX: number;
+  hostPosZ: number;
+  guestTool: string;
+  guestAction: string;
+  guestDefectId: string;
+  guestPosX: number;
+  guestPosZ: number;
+  lastEventText: string;
+  lastActorName: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface TopicMetric {
@@ -324,6 +386,7 @@ export interface WeaknessInsightsResponse {
 export interface ForumPost {
   id: string;
   authorId: string;
+  institutionId?: string;
   authorName: string;
   authorRole: UserRole;
   title: string;
@@ -367,3 +430,207 @@ export interface NotificationItem {
   unread: boolean;
   targetView?: ViewId;
 }
+
+export interface Institution {
+  id: string;
+  name: string;
+  code: string;
+  type: 'IPTA' | 'Politeknik';
+  location: string;
+  status: 'active' | 'suspended' | 'pending';
+  adminUids: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcademicClass {
+  id: string;
+  institutionId: string;
+  name: string;
+  programme: string;
+  semester: string;
+  lecturerUids: string[];
+  studentUids: string[];
+  capacity: number;
+  createdAt: string;
+}
+
+export interface SubjectItem {
+  id: string;
+  institutionId: string;
+  code: string;
+  name: string;
+  programme: string;
+  semester: string;
+  lecturerUid: string;
+  createdAt: string;
+}
+
+export interface RegistrationRequest {
+  id: string;
+  userId: string;
+  userEmail: string;
+  fullName: string;
+  role: 'student' | 'lecturer' | 'institution_admin';
+  institutionId: string;
+  requestType?: 'role_access' | 'campus_change';
+  requestedUniversity?: string;
+  requestedCourse?: string;
+  requestedSemester?: string;
+  requestedStudentId?: string;
+  status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  reason?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface AnnouncementItem {
+  id: string;
+  institutionId: string;
+  targetScope: 'institution' | 'programme' | 'class' | 'all_lecturers' | 'all_students' | 'individual' | 'all';
+  targetId?: string;
+  title: string;
+  body: string;
+  authorId: string;
+  authorName: string;
+  authorRole: UserRole;
+  createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  adminId: string;
+  institutionId?: string;
+  action: string;
+  targetId: string;
+  targetName: string;
+  previousValue?: string;
+  updatedValue?: string;
+  result: 'success' | 'denied';
+  createdAt: string;
+}
+
+export interface InstitutionMembership {
+  id: string;
+  uid: string;
+  institutionId: string;
+  role: UserRole;
+  departmentId?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  approvedBy?: string;
+}
+
+export interface UserMembershipDetails {
+  verified: boolean;
+  uid: string;
+  email: string;
+  primaryRole: UserRole;
+  primaryInstitutionId: string;
+  approvedMemberships: InstitutionMembership[];
+  pendingMemberships: InstitutionMembership[];
+  hasApprovedMembership: boolean;
+  status: 'approved' | 'pending' | 'none';
+}
+
+export type PowerplantLevelNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type PowerplantGameStatus = 'coming_soon' | 'available';
+
+export type PowerplantLevelProgressStatus = 'not_started' | 'in_progress' | 'completed';
+
+export interface PowerplantModuleLinks {
+  chapterIds: string[];
+  recommendedChapterId: string;
+  engineLabIds: string[];
+  repairEngineTypes: ('turbofan' | 'turbojet' | 'turboprop' | 'turboshaft' | 'piston')[];
+  inspectionScenarioIds: string[];
+  problemCategories: string[];
+  problemIds: string[];
+  quizSetIds: string[];
+  hangarAircraftIds: string[];
+  hasVariableLabLink?: boolean;
+  variableLabNote?: string;
+}
+
+export interface PowerplantLevelSpec {
+  level: PowerplantLevelNumber;
+  id: string;
+  code: string;
+  title: string;
+  shortTitle: string;
+  gameTitle: string;
+  gameConcept: string;
+  gameStatus: PowerplantGameStatus;
+  comingInPhase: 'Phase 2' | 'Phase 3' | 'Phase 4' | 'Phase 5';
+  ataChapters: string[];
+  summary: string;
+  learningFocus: string[];
+  objectives: string[];
+  modules: PowerplantModuleLinks;
+  syllabusCoverageNote?: string;
+}
+
+export type PowerplantGameId =
+  | 'cycle-builder'
+  | 'build-the-engine'
+  | 'oil-journey'
+  | 'engine-type-sorter'
+  | 'start-up-simulator'
+  | 'fire-emergency-mission'
+  | 'fault-detective';
+
+export interface PowerplantGameCompletionPayload {
+  gameId: PowerplantGameId;
+  level: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  score: number;
+  passed: boolean;
+  summaryNote: string;
+}
+
+export interface PowerplantLevelProgressRecord {
+  level: PowerplantLevelNumber;
+  levelId: string;
+  status: PowerplantLevelProgressStatus;
+  theoryCompleted: boolean;
+  completedChapterCount: number;
+  requiredChapterCount: number;
+  practiceActivityCount: number;
+  assessmentAttemptsCount: number;
+  bestAssessmentPercentage: number | null;
+  gameStatus: PowerplantGameStatus;
+  gameCompleted: boolean;
+  earnedGameXp: number;
+  gameBestScore?: number | null;
+  gameAttemptsCount?: number;
+  gameFirstCompletedAt?: string;
+  gameLastPlayedAt?: string;
+  completionPercent: number;
+  lastUpdatedAt?: string;
+}
+
+export interface PowerplantProgressionProfile {
+  version: 1;
+  currentSuggestedLevel: PowerplantLevelNumber;
+  overallCompletionPercent: number;
+  levelsWithTheoryCompleted: number;
+  levelsCompleted: number;
+  levels: PowerplantLevelProgressRecord[];
+}
+
+export interface ApuSpecification {
+  id: string;
+  name: string;
+  manufacturer: string;
+  aircraftApplications: string[];
+  modelAvailability: 'data_profile_only';
+  architecture: string;
+  pneumaticOutput: string;
+  electricalOutput: string;
+  primaryFunctions: string[];
+  safetyProtections: string[];
+  maintenanceNotes: string;
+  powerplantLevel: 5;
+}
+

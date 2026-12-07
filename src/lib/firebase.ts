@@ -1,9 +1,17 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
+  updateProfile,
+  UserCredential,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -11,6 +19,9 @@ import {
   getDocFromServer,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { formatFirebaseAuthError } from './authErrors';
+
+export { formatFirebaseAuthError };
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -29,6 +40,7 @@ export enum OperationType {
 
 export interface FirestoreErrorInfo {
   error: string;
+  code?: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
@@ -47,10 +59,13 @@ export interface FirestoreErrorInfo {
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
-  path: string | null
-): never {
+  path: string | null,
+  options?: { shouldThrow?: boolean }
+): FirestoreErrorInfo {
+  const code = (error as { code?: string })?.code;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    code,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -67,7 +82,14 @@ export function handleFirestoreError(
     path,
   };
   console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  if (options?.shouldThrow) {
+    const thrownErr = new Error(JSON.stringify(errInfo));
+    if (code) {
+      Object.assign(thrownErr, { code });
+    }
+    throw thrownErr;
+  }
+  return errInfo;
 }
 
 export async function testConnection(): Promise<boolean> {
@@ -82,8 +104,101 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
-export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+export function isMobileUserAgent(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent
+  );
+}
+
+export function shouldPreferRedirectAuth(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const isStandalone =
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true;
+  const isRestrictedWebView = /FBAN|FBAV|Instagram|Line|MicroMessenger|; wv\)/i.test(
+    navigator.userAgent
+  );
+  return Boolean(isStandalone || isRestrictedWebView);
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string
+): Promise<UserCredential> {
+  return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function registerWithEmail(params: {
+  email: string;
+  password: string;
+  fullName?: string;
+}): Promise<UserCredential> {
+  const credential = await createUserWithEmailAndPassword(
+    auth,
+    params.email.trim(),
+    params.password
+  );
+  const trimmedName = params.fullName?.trim();
+  if (trimmedName) {
+    await updateProfile(credential.user, {
+      displayName: trimmedName.slice(0, 120),
+    }).catch(() => {});
+  }
+  // Best-effort verification email so newly registered users can also verify their address
+  void sendEmailVerification(credential.user).catch(() => {});
+  return credential;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function signInWithGoogle(options?: {
+  preferRedirect?: boolean;
+}): Promise<{ method: 'popup' | 'redirect'; credential?: UserCredential }> {
+  const useRedirect = Boolean(options?.preferRedirect || shouldPreferRedirectAuth());
+  if (useRedirect) {
+    await signInWithRedirect(auth, googleProvider);
+    return { method: 'redirect' };
+  }
+
+  try {
+    const credential = await signInWithPopup(auth, googleProvider);
+    return { method: 'popup', credential };
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    const shouldFallbackToRedirect =
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      (isMobileUserAgent() && code === 'auth/cancelled-popup-request');
+
+    if (shouldFallbackToRedirect) {
+      await signInWithRedirect(auth, googleProvider);
+      return { method: 'redirect' };
+    }
+    throw err;
+  }
+}
+
+export async function consumeGoogleRedirectResult(): Promise<{
+  credential: UserCredential | null;
+  error: string | null;
+}> {
+  try {
+    const credential = await getRedirectResult(auth);
+    return { credential, error: null };
+  } catch (err) {
+    return {
+      credential: null,
+      error: formatFirebaseAuthError(err, { projectId: firebaseConfig.projectId }),
+    };
+  }
+}
+
+export async function getCurrentIdToken(): Promise<string | null> {
+  if (!auth.currentUser) return null;
+  return auth.currentUser.getIdToken();
 }
 
 export async function signOutUser() {

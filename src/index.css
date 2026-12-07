@@ -1,17 +1,330 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
+    color-scheme: light;
+
+    /* ========================================================================
+       A. TYPOGRAPHY FAMILIES & SCALE
+       2+1 Rule: Outfit (Display) + Plus Jakarta Sans (Body) + IBM Plex Mono (Data)
+       ======================================================================== */
     --font-display: 'Outfit', system-ui, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+    --text-display: clamp(2rem, 3.2vw, 3rem);
+    --text-page-title: clamp(1.5rem, 2.2vw, 2rem);
+    --text-section-title: 1.125rem;
+    --text-body: 0.9375rem;
+    --text-support: 0.8125rem;
+    --text-label: 0.75rem;
+    --text-mono-data: 0.8125rem;
+
+    /* ========================================================================
+       B. MASTER COLOUR TOKENS (Warm Pearl & Aviation Graphite — 60-30-10)
+       Breaks uniform navy monotony with airy pearl daylight & crisp contrast.
+       ======================================================================== */
+    --aero-navy-950: #090D16;
+    --aero-navy-900: #111827;
+    --aero-navy-800: #1A2234;
+    --aero-navy-700: #263147;
+    --aero-blue-600: #0284C7;
+    --aero-blue-500: #0EA5E9;
+    --aero-cyan-500: #06B6D4;
+    --aero-cyan-400: #22D3EE;
+    --aero-amber-600: #D97706;
+    --aero-amber-500: #F59E0B;
+
+    /* Semantic Application Tokens */
+    --aero-primary: #141B29;
+    --aero-primary-hover: #212C40;
+    --aero-primary-contrast: #FFFFFF;
+
+    --aero-secondary: #0284C7;
+    --aero-secondary-hover: #0369A1;
+    --aero-secondary-contrast: #FFFFFF;
+
+    --aero-accent: #0D9488;
+    --aero-accent-cyan: #06B6D4;
+    --aero-accent-soft: #E0F2FE;
+    --aero-accent-text: #0369A1;
+
+    --aero-highlight: #D97706;
+    --aero-highlight-soft: #FEF3C7;
+    --aero-highlight-text: #92400E;
+
+    /* Backgrounds & Surfaces (Warm Pearl Daylight Canvas) */
+    --aero-bg: #FAF9F5;
+    --aero-surface: #FFFFFF;
+    --aero-surface-subtle: #F3F2EC;
+    --aero-surface-elevated: #FFFFFF;
+    --aero-surface-navy: #141B29;
+    --aero-surface-midnight: #1B2436;
+
+    /* Typography Colours */
+    --aero-text-primary: #111827;
+    --aero-text-secondary: #374151;
+    --aero-text-muted: #525B6C;
+    --aero-text-inverse: #FAF9F5;
+    --aero-text-inverse-muted: #CBD5E1;
+
+    /* Borders & Hairlines */
+    --aero-border: #DDDAD0;
+    --aero-border-subtle: rgba(17, 24, 39, 0.08);
+    --aero-border-strong: #B6B1A4;
+    --aero-border-navy: #2A354B;
+
+    /* Semantic Status */
+    --aero-success: #059669;
+    --aero-success-solid: #047857;
+    --aero-success-contrast: #FFFFFF;
+    --aero-success-soft: #ECFDF5;
+    --aero-success-border: #6EE7B7;
+    --aero-success-text: #065F46;
+
+    --aero-warning: #D97706;
+    --aero-warning-soft: #FFFBEB;
+    --aero-warning-border: #FCD34D;
+    --aero-warning-text: #92400E;
+
+    --aero-error: #DC2626;
+    --aero-error-soft: #FEF2F2;
+    --aero-error-border: #FCA5A5;
+    --aero-error-text: #991B1B;
+
+    --aero-info: #0284C7;
+    --aero-info-soft: #F0F9FF;
+    --aero-info-border: #7DD3FC;
+    --aero-info-text: #075985;
+
+    /* Supporting Glass & Gradient Surfaces */
+    --aero-gradient-navy: linear-gradient(135deg, #121826 0%, #1B2436 55%, #233046 100%);
+    --aero-gradient-aerospace: linear-gradient(135deg, #0284C7 0%, #0D9488 100%);
+    --aero-glass-bg: rgba(255, 255, 255, 0.86);
+    --aero-glass-border: rgba(221, 218, 208, 0.9);
+    --aero-glass-navy-bg: rgba(18, 24, 38, 0.82);
+    --aero-glass-navy-border: rgba(56, 189, 248, 0.24);
+
+    /* Spacing Scale */
+    --aero-space-1: 0.25rem;
+    --aero-space-2: 0.5rem;
+    --aero-space-3: 0.75rem;
+    --aero-space-4: 1rem;
+    --aero-space-5: 1.25rem;
+    --aero-space-6: 1.5rem;
+    --aero-space-8: 2rem;
+    --aero-space-10: 2.5rem;
+    --aero-space-12: 3rem;
+
+    --aero-page-px: 1rem;
+    --aero-page-py: 1rem;
+    --aero-section-gap: 1.5rem;
+    --aero-card-p: 1.25rem;
+    --aero-card-p-compact: 0.875rem;
+
+    /* Shape, Elevation & Focus */
+    --aero-radius-sm: 0.375rem;
+    --aero-radius-md: 0.625rem;
+    --aero-radius-lg: 0.875rem;
+    --aero-radius-xl: 1.125rem;
+    --aero-radius-2xl: 1.5rem;
+    --aero-radius-full: 9999px;
+
+    --aero-shadow-none: none;
+    --aero-shadow-sm: 0 1px 2px 0 rgba(17, 24, 39, 0.04);
+    --aero-shadow-md: 0 6px 18px -4px rgba(17, 24, 39, 0.08), 0 2px 6px -2px rgba(17, 24, 39, 0.04);
+    --aero-shadow-lg: 0 16px 34px -8px rgba(17, 24, 39, 0.12), 0 4px 12px -4px rgba(17, 24, 39, 0.05);
+    --aero-shadow-glow-cyan: 0 0 0 1px rgba(14, 165, 233, 0.24), 0 8px 24px -6px rgba(6, 182, 212, 0.22);
+    --aero-shadow-glow-amber: 0 0 0 1px rgba(245, 158, 11, 0.28), 0 8px 24px -6px rgba(217, 119, 6, 0.2);
+    --aero-focus-ring: 0 0 0 2px #FFFFFF, 0 0 0 4px #0284C7;
+
+    /* Motion Foundations */
+    --aero-duration-fast: 120ms;
+    --aero-duration-normal: 180ms;
+    --aero-duration-slow: 280ms;
+    --aero-ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+    --aero-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Dark Obsidian Aviation Cockpit Foundation */
+  .dark {
+    color-scheme: dark;
+
+    --aero-primary: #38BDF8;
+    --aero-primary-hover: #7DD3FC;
+    --aero-primary-contrast: #090D16;
+
+    --aero-secondary: #0EA5E9;
+    --aero-secondary-hover: #38BDF8;
+    --aero-secondary-contrast: #090D16;
+
+    --aero-accent: #14B8A6;
+    --aero-accent-soft: rgba(14, 165, 233, 0.16);
+    --aero-accent-text: #7DD3FC;
+
+    --aero-highlight: #F59E0B;
+    --aero-highlight-soft: rgba(245, 158, 11, 0.16);
+    --aero-highlight-text: #FCD34D;
+
+    --aero-bg: #0B0F17;
+    --aero-surface: #121824;
+    --aero-surface-subtle: #182030;
+    --aero-surface-elevated: #1E283B;
+    --aero-surface-navy: #0D121D;
+    --aero-surface-midnight: #141C2B;
+
+    --aero-text-primary: #F5F7FA;
+    --aero-text-secondary: #D1D7E0;
+    --aero-text-muted: #98A2B3;
+    --aero-text-inverse: #0B0F17;
+    --aero-text-inverse-muted: #475569;
+
+    --aero-border: #273247;
+    --aero-border-subtle: rgba(148, 163, 184, 0.16);
+    --aero-border-strong: #3E4F6E;
+    --aero-border-navy: #273247;
+
+    --aero-success: #10B981;
+    --aero-success-solid: #047857;
+    --aero-success-contrast: #FFFFFF;
+    --aero-success-soft: rgba(16, 185, 129, 0.16);
+    --aero-success-border: rgba(16, 185, 129, 0.38);
+    --aero-success-text: #6EE7B7;
+
+    --aero-warning: #F59E0B;
+    --aero-warning-soft: rgba(245, 158, 11, 0.16);
+    --aero-warning-border: rgba(245, 158, 11, 0.38);
+    --aero-warning-text: #FCD34D;
+
+    --aero-error: #EF4444;
+    --aero-error-soft: rgba(239, 68, 68, 0.16);
+    --aero-error-border: rgba(239, 68, 68, 0.38);
+    --aero-error-text: #FCA5A5;
+
+    --aero-info: #38BDF8;
+    --aero-info-soft: rgba(56, 189, 248, 0.16);
+    --aero-info-border: rgba(56, 189, 248, 0.38);
+    --aero-info-text: #BAE6FD;
+
+    --aero-glass-bg: rgba(18, 24, 36, 0.85);
+    --aero-glass-border: rgba(56, 189, 248, 0.2);
+
+    --aero-shadow-sm: 0 1px 2px 0 rgba(2, 6, 23, 0.45);
+    --aero-shadow-md: 0 8px 20px -4px rgba(2, 6, 23, 0.55);
+    --aero-shadow-lg: 0 18px 36px -8px rgba(2, 6, 23, 0.72);
+    --aero-focus-ring: 0 0 0 2px #121824, 0 0 0 4px #38BDF8;
+  }
+
+  /* ========================================================================
+     SECTION-SPECIFIC COLOUR PERSONALITIES (Light & Dark aware)
+     ======================================================================== */
+  [data-aero-section="hangar"] {
+    --aero-secondary: #B45309;
+    --aero-accent-text: #B45309;
+    --aero-accent-soft: #FEF3C7;
+  }
+  .dark [data-aero-section="hangar"] {
+    --aero-secondary: #F59E0B;
+    --aero-accent-text: #FCD34D;
+    --aero-accent-soft: rgba(245, 158, 11, 0.18);
+  }
+
+  [data-aero-section="explorer"] {
+    --aero-secondary: #0891B2;
+    --aero-accent-text: #0E7490;
+    --aero-accent-soft: #CFFAFE;
+  }
+  .dark [data-aero-section="explorer"] {
+    --aero-secondary: #06B6D4;
+    --aero-accent-text: #67E8F9;
+    --aero-accent-soft: rgba(6, 182, 212, 0.18);
+  }
+
+  [data-aero-section="notes"],
+  [data-aero-section="study-planner"],
+  [data-aero-section="flashcards-glossary"] {
+    --aero-bg: #FCFBF7;
+    --aero-secondary: #059669;
+    --aero-accent-text: #047857;
+    --aero-accent-soft: #D1FAE5;
+  }
+  .dark [data-aero-section="notes"],
+  .dark [data-aero-section="study-planner"],
+  .dark [data-aero-section="flashcards-glossary"] {
+    --aero-bg: #0A1210;
+    --aero-secondary: #10B981;
+    --aero-accent-text: #6EE7B7;
+    --aero-accent-soft: rgba(16, 185, 129, 0.16);
+  }
+
+  [data-aero-section="quiz"] {
+    --aero-secondary: #7C3AED;
+    --aero-accent-text: #6D28D9;
+    --aero-accent-soft: #EDE9FE;
+  }
+  .dark [data-aero-section="quiz"] {
+    --aero-secondary: #A78BFA;
+    --aero-accent-text: #C4B5FD;
+    --aero-accent-soft: rgba(139, 92, 246, 0.2);
+  }
+
+  [data-aero-section="activities"] {
+    --aero-secondary: #EA580C;
+    --aero-accent-text: #C2410C;
+    --aero-accent-soft: #FFEDD5;
+  }
+  .dark [data-aero-section="activities"] {
+    --aero-secondary: #FB923C;
+    --aero-accent-text: #FDBA74;
+    --aero-accent-soft: rgba(249, 115, 22, 0.18);
+  }
+
+  [data-aero-section="achievements"] {
+    --aero-bg: #FFFDF7;
+    --aero-secondary: #B45309;
+    --aero-accent-text: #92400E;
+    --aero-accent-soft: #FEF3C7;
+  }
+  .dark [data-aero-section="achievements"] {
+    --aero-bg: #110E0A;
+    --aero-secondary: #FBBF24;
+    --aero-accent-text: #FDE68A;
+    --aero-accent-soft: rgba(251, 191, 36, 0.16);
+  }
+
+  [data-aero-section="leaderboard"] {
+    --aero-secondary: #0D9488;
+    --aero-accent-text: #0F766E;
+    --aero-accent-soft: #CCFBF1;
+  }
+  .dark [data-aero-section="leaderboard"] {
+    --aero-secondary: #2DD4BF;
+    --aero-accent-text: #5EEAD4;
+    --aero-accent-soft: rgba(45, 212, 191, 0.18);
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --aero-page-px: 1.5rem;
+      --aero-page-py: 1.5rem;
+      --aero-card-p: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    :root {
+      --aero-page-px: 1.75rem;
+      --aero-page-py: 1.75rem;
+      --aero-section-gap: 1.75rem;
+    }
   }
 
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #0F172A;
+    background-color: var(--aero-bg);
+    color: var(--aero-text-primary);
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
   }
@@ -23,6 +336,182 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  select option,
+  select optgroup {
+    background-color: var(--aero-surface);
+    color: var(--aero-text-primary);
+  }
+}
+
+/* ==========================================================================
+   MASTER TYPOGRAPHY & SURFACE UTILITY FOUNDATIONS
+   ========================================================================== */
+.aero-display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.aero-page-title {
+  font-family: var(--font-display);
+  font-size: var(--text-page-title);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+.aero-section-title {
+  font-family: var(--font-display);
+  font-size: var(--text-section-title);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.aero-body {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.6;
+}
+
+.aero-support {
+  font-family: var(--font-sans);
+  font-size: var(--text-support);
+  line-height: 1.5;
+  color: var(--aero-text-muted);
+}
+
+.aero-label {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.aero-data {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-data);
+  font-variant-numeric: tabular-nums;
+}
+
+.aero-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: var(--aero-focus-ring);
+}
+
+.aero-transition {
+  transition-property: transform, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: var(--aero-duration-normal);
+  transition-timing-function: var(--aero-ease-settle);
+}
+
+.aero-surface-card {
+  background-color: var(--aero-surface);
+  border: 1px solid var(--aero-border);
+  border-radius: var(--aero-radius-xl);
+  box-shadow: var(--aero-shadow-sm);
+}
+
+.aero-surface-navy {
+  background: var(--aero-gradient-navy);
+  border: 1px solid var(--aero-border-navy);
+  border-radius: var(--aero-radius-xl);
+  color: var(--aero-text-inverse);
+}
+
+.aero-surface-glass {
+  background-color: var(--aero-glass-bg);
+  border: 1px solid var(--aero-glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Subtle engineering grid backdrop for hero/lab accents (low opacity, non-distracting) */
+.aero-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(14, 165, 233, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(14, 165, 233, 0.07) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Responsive layout container helpers */
+.aero-page-container {
+  width: 100%;
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: var(--aero-page-py) var(--aero-page-px);
+}
+
+.aero-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aero-section-gap);
+}
+
+.aero-scroll-strip {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.aero-scroll-strip::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes aero-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.aero-skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.aero-skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 100%
+  );
+  animation: aero-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.dark .aero-skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.14) 50%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aero-transition,
+  .mobile-nav-transition {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  .aero-skeleton-shimmer::after {
+    animation: none !important;
+    display: none !important;
   }
 }
 
@@ -53,7 +542,7 @@
   }
 }
 
-/* Mobile Horizontal / Landscape Support (iPhone & Android rotated sideways) */
+/* Mobile Horizontal / Landscape Support */
 @media (max-width: 1023px) and (orientation: landscape) and (max-height: 540px) {
   .mobile-landscape-header {
     padding-top: 0.35rem !important;
@@ -91,6 +580,24 @@
     height: calc(100dvh - 4.75rem) !important;
     min-height: 280px !important;
   }
+
+  .mobile-landscape-rail.mobile-nav-hidden {
+    transform: translateX(-100%) !important;
+  }
+}
+
+.mobile-nav-transition {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform;
+}
+
+.mobile-nav-visible {
+  transform: translateY(0);
+}
+
+.mobile-nav-hidden {
+  transform: translateY(100%);
+  pointer-events: none;
 }
 
 .font-display {

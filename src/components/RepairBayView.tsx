@@ -8,25 +8,43 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
+  Copy,
   Eye,
   EyeOff,
   Flame,
   Footprints,
   Hammer,
+  LogOut,
   Maximize2,
   Minimize2,
   PackageCheck,
   Pause,
   Play,
+  Radio,
   RotateCcw,
+  UserPlus,
+  Users,
   Volume2,
   VolumeX,
   Wrench,
 } from 'lucide-react';
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   buildDefectVisuals,
   buildEngineProcessVisuals,
@@ -48,10 +66,18 @@ import {
   TROLLEY_POS,
   TROLLEY_STAND_POS,
 } from '../lib/repairBayScene';
-import { InspectionReport } from '../types/aerolearn';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AERO_MOTION } from '../design-system/tokens';
+import { AeroCelebrationBurst, AeroPageHeader, AeroReveal } from './ui';
+import { aeroAudio } from '../lib/audio';
+import { getInspectionCaseKey } from '../lib/analytics';
+import { InspectionReport, RepairSession } from '../types/aerolearn';
 
 interface RepairBayViewProps {
   studentName: string;
+  userId: string;
+  isDemoMode: boolean;
+  reports?: InspectionReport[];
   onSubmitReport: (report: Omit<InspectionReport, 'id' | 'userId' | 'createdAt'>) => void;
 }
 
@@ -70,85 +96,25 @@ const _camFollowDelta = new THREE.Vector3();
 const _yZero = new THREE.Vector3();
 
 function playMechanicSound(
-  ctxRef: React.MutableRefObject<AudioContext | null>,
+  _ctxRef: React.MutableRefObject<AudioContext | null>,
   enabled: boolean,
   kind: SoundKind
 ) {
-  if (!enabled || typeof window === 'undefined') return;
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!ctxRef.current) {
-      ctxRef.current = new AudioCtx();
-    }
-    const ctx = ctxRef.current;
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
-    }
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    if (kind === 'grab') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-      osc.start(now);
-      osc.stop(now + 0.12);
-    } else if (kind === 'return') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(460, now);
-      osc.frequency.exponentialRampToValueAtTime(220, now + 0.1);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      osc.start(now);
-      osc.stop(now + 0.13);
-    } else if (kind === 'ratchet') {
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(620, now);
-      osc.frequency.exponentialRampToValueAtTime(280, now + 0.035);
-      gain.gain.setValueAtTime(0.045, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-      osc.start(now);
-      osc.stop(now + 0.045);
-    } else if (kind === 'grind') {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(195, now);
-      osc.frequency.linearRampToValueAtTime(235, now + 0.09);
-      gain.gain.setValueAtTime(0.035, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      osc.start(now);
-      osc.stop(now + 0.11);
-    } else if (kind === 'beep') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(980, now);
-      gain.gain.setValueAtTime(0.05, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    } else if (kind === 'complete') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, now);
-      osc.frequency.setValueAtTime(880, now + 0.09);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-      osc.start(now);
-      osc.stop(now + 0.3);
-    } else {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(150, now);
-      osc.frequency.linearRampToValueAtTime(115, now + 0.14);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc.start(now);
-      osc.stop(now + 0.16);
-    }
-  } catch {
-    // AudioContext blocked or unavailable
+  if (!enabled) return;
+  if (kind === 'grab') {
+    aeroAudio.playAviationSound('grab');
+  } else if (kind === 'return') {
+    aeroAudio.playAviationSound('returnTool');
+  } else if (kind === 'ratchet') {
+    aeroAudio.playAviationSound('ratchet');
+  } else if (kind === 'grind') {
+    aeroAudio.playAviationSound('grind');
+  } else if (kind === 'beep') {
+    aeroAudio.playAviationSound('scanHotspot');
+  } else if (kind === 'complete') {
+    aeroAudio.playUiSound('quizComplete');
+  } else {
+    aeroAudio.playUiSound('error');
   }
 }
 
@@ -228,8 +194,71 @@ const INITIAL_REPAIRED_BY_ENGINE: Record<RepairEngineType, string[]> = {
   piston: [],
 };
 
+function generateSessionCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `BAY-${suffix}`;
+}
+
+function mapDefectIdsToEngineMap(defectIds: string[]): Record<RepairEngineType, string[]> {
+  const next: Record<RepairEngineType, string[]> = {
+    turbofan: [],
+    turbojet: [],
+    turboprop: [],
+    turboshaft: [],
+    piston: [],
+  };
+  REPAIR_ENGINES.forEach((eng) => {
+    const validSet = new Set(eng.defects.map((d) => d.id));
+    next[eng.id] = defectIds.filter((id) => validSet.has(id));
+  });
+  return next;
+}
+
+function parseSessionDoc(id: string, data: Record<string, unknown>): RepairSession {
+  const asTime = (v: unknown) => {
+    if (v && typeof v === 'object' && 'toDate' in v && typeof (v as { toDate: () => Date }).toDate === 'function') {
+      return (v as { toDate: () => Date }).toDate().toISOString();
+    }
+    return new Date().toISOString();
+  };
+  return {
+    id,
+    sessionCode: String(data.sessionCode || id),
+    engineType: (data.engineType as RepairEngineType) || 'turbofan',
+    status: (data.status as RepairSession['status']) || 'waiting',
+    hostId: String(data.hostId || ''),
+    hostName: String(data.hostName || 'Student 1'),
+    guestId: String(data.guestId || ''),
+    guestName: String(data.guestName || ''),
+    participantIds: Array.isArray(data.participantIds) ? data.participantIds.map(String) : [],
+    identifiedDefects: Array.isArray(data.identifiedDefects) ? data.identifiedDefects.map(String) : [],
+    repairedDefects: Array.isArray(data.repairedDefects) ? data.repairedDefects.map(String) : [],
+    hostTool: String(data.hostTool || ''),
+    hostAction: String(data.hostAction || ''),
+    hostDefectId: String(data.hostDefectId || ''),
+    hostPosX: typeof data.hostPosX === 'number' ? data.hostPosX : -2.2,
+    hostPosZ: typeof data.hostPosZ === 'number' ? data.hostPosZ : 2.75,
+    guestTool: String(data.guestTool || ''),
+    guestAction: String(data.guestAction || ''),
+    guestDefectId: String(data.guestDefectId || ''),
+    guestPosX: typeof data.guestPosX === 'number' ? data.guestPosX : -1.2,
+    guestPosZ: typeof data.guestPosZ === 'number' ? data.guestPosZ : 2.95,
+    lastEventText: String(data.lastEventText || ''),
+    lastActorName: String(data.lastActorName || ''),
+    createdAt: asTime(data.createdAt),
+    updatedAt: asTime(data.updatedAt),
+  };
+}
+
 export const RepairBayView: React.FC<RepairBayViewProps> = ({
   studentName,
+  userId,
+  isDemoMode,
+  reports = [],
   onSubmitReport,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -238,6 +267,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
   const [activeEngineType, setActiveEngineType] = useState<RepairEngineType>('turbofan');
   const [heldToolId, setHeldToolId] = useState<RepairToolId | null>(null);
   const [selectedDefectId, setSelectedDefectId] = useState<string>(REPAIR_ENGINES[0].defects[0].id);
+  const [identifiedDefectIds, setIdentifiedDefectIds] = useState<string[]>([]);
   const [repairedByEngine, setRepairedByEngine] = useState<Record<RepairEngineType, string[]>>(
     INITIAL_REPAIRED_BY_ENGINE
   );
@@ -249,7 +279,10 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     'Select any engine type, walk with WASD/Arrows or click a tool on the red trolley to begin Bay 04 repairs.'
   );
   const [wrongToolCount, setWrongToolCount] = useState<number>(0);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    const prefs = aeroAudio.getPreferences();
+    return !prefs.muted && prefs.sfxEnabled;
+  });
   const [controlsOpen, setControlsOpen] = useState<boolean>(true);
   const [showDefectMarkers, setShowDefectMarkers] = useState<boolean>(true);
   const [showProcessFlow, setShowProcessFlow] = useState<boolean>(false);
@@ -261,6 +294,21 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
   const [signedScoresByEngine, setSignedScoresByEngine] = useState<
     Partial<Record<RepairEngineType, number>>
   >({});
+  const [bestClaimedScoresByEngine, setBestClaimedScoresByEngine] = useState<
+    Partial<Record<RepairEngineType, number>>
+  >({});
+
+  // Real-Time 2-Student Repair Session Collaboration State
+  const [coopPanelOpen, setCoopPanelOpen] = useState<boolean>(false);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSession, setActiveSession] = useState<RepairSession | null>(null);
+  const [waitingSessions, setWaitingSessions] = useState<RepairSession[]>([]);
+  const [joinCodeInput, setJoinCodeInput] = useState<string>('');
+  const [sessionBusy, setSessionBusy] = useState<boolean>(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState<boolean>(false);
+  const [celebrationKey, setCelebrationKey] = useState<number>(0);
+  const prefersReducedMotion = useReducedMotion();
 
   const activeEngine: RepairEngineProfile = useMemo(
     () => REPAIR_ENGINES.find((e) => e.id === activeEngineType) || REPAIR_ENGINES[0],
@@ -269,6 +317,25 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
   const activeDefects = activeEngine.defects;
   const activeProcess = ENGINE_PROCESS_SPECS[activeEngineType];
   const repairedIds = repairedByEngine[activeEngineType] || [];
+  const persistedBestScore = useMemo(() => {
+    const targetCaseKey = getInspectionCaseKey({
+      category: '3D Hangar Defect Rectification',
+      engineModel: `${activeEngine.name} (${activeEngine.categoryLabel} Bay 04)`,
+    });
+    let best: number | null = null;
+    for (const rep of reports) {
+      if (getInspectionCaseKey(rep) === targetCaseKey) {
+        best = best === null ? rep.marksAwarded : Math.max(best, rep.marksAwarded);
+      }
+    }
+    return best;
+  }, [reports, activeEngine.name, activeEngine.categoryLabel]);
+  const priorClaimedScore = useMemo(() => {
+    const localBest = bestClaimedScoresByEngine[activeEngineType] ?? null;
+    if (persistedBestScore === null) return localBest;
+    if (localBest === null) return persistedBestScore;
+    return Math.max(persistedBestScore, localBest);
+  }, [persistedBestScore, bestClaimedScoresByEngine, activeEngineType]);
   const submittedScore = signedScoresByEngine[activeEngineType] ?? null;
   const workOrderSigned = submittedScore !== null;
 
@@ -287,6 +354,9 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
   const walkCmdRef = useRef<WalkCommand | null>(null);
   const keysPressedRef = useRef<Set<string>>(new Set());
   const rigRef = useRef<MechanicRig | null>(null);
+  const partnerRigRef = useRef<MechanicRig | null>(null);
+  const partnerHeldMeshRef = useRef<THREE.Group | null>(null);
+  const partnerHeldToolIdRef = useRef<RepairToolId | null>(null);
   const trayToolMeshesRef = useRef<Record<RepairToolId, THREE.Group> | null>(null);
   const heldMeshRef = useRef<THREE.Group | null>(null);
   const defectVisualsRef = useRef<Record<string, DefectVisualHandles>>({});
@@ -297,6 +367,30 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
   const fanRotorRef = useRef<THREE.Group | null>(null);
   const maxAnisotropyRef = useRef<number>(4);
   const resetBayTriggerRef = useRef<(() => void) | null>(null);
+
+  const activeSessionRef = useRef<RepairSession | null>(null);
+  const isRemoteEngineChangeRef = useRef<boolean>(false);
+  const lastRemoteEventRef = useRef<string>('');
+  const lastSyncedPosRef = useRef<{ x: number; z: number; at: number }>({
+    x: -2.2,
+    z: 2.75,
+    at: 0,
+  });
+  const partnerStateRef = useRef<{
+    active: boolean;
+    toolId: RepairToolId | null;
+    action: string;
+    defectId: string;
+    posX: number;
+    posZ: number;
+  }>({
+    active: false,
+    toolId: null,
+    action: '',
+    defectId: '',
+    posX: -1.2,
+    posZ: 2.95,
+  });
 
   useEffect(() => {
     activeEngineRef.current = activeEngine;
@@ -311,8 +405,17 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     repairedByEngineRef.current = repairedByEngine;
   }, [repairedByEngine]);
   useEffect(() => {
-    soundEnabledRef.current = soundEnabled;
-  }, [soundEnabled]);
+    const syncSoundState = (prefs: ReturnType<typeof aeroAudio.getPreferences>) => {
+      const active = !prefs.muted && prefs.sfxEnabled;
+      setSoundEnabled(active);
+      soundEnabledRef.current = active;
+    };
+    syncSoundState(aeroAudio.getPreferences());
+    return aeroAudio.subscribe(syncSoundState);
+  }, []);
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
   useEffect(() => {
     showDefectMarkersRef.current = showDefectMarkers;
     Object.values(defectVisualsRef.current).forEach((h) => {
@@ -336,6 +439,356 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     return () => window.clearInterval(timer);
   }, [showProcessFlow, processAutoCycle]);
 
+  // Listen for waiting Repair Bay sessions & auto-reattach to any active user session
+  useEffect(() => {
+    if (isDemoMode || !userId) {
+      setWaitingSessions([]);
+      return;
+    }
+
+    const qWaiting = query(collection(db, 'repairSessions'), where('status', '==', 'waiting'));
+    const unsubWaiting = onSnapshot(
+      qWaiting,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => parseSessionDoc(d.id, d.data() as Record<string, unknown>))
+          .filter((s) => s.hostId !== userId);
+        setWaitingSessions(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'repairSessions')
+    );
+
+    const qMine = query(
+      collection(db, 'repairSessions'),
+      where('participantIds', 'array-contains', userId)
+    );
+    const unsubMine = onSnapshot(
+      qMine,
+      (snap) => {
+        if (activeSessionRef.current) return;
+        const openMine = snap.docs
+          .map((d) => parseSessionDoc(d.id, d.data() as Record<string, unknown>))
+          .find((s) => s.status === 'waiting' || s.status === 'active');
+        if (openMine) {
+          setActiveSessionId(openMine.id);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'repairSessions')
+    );
+
+    return () => {
+      unsubWaiting();
+      unsubMine();
+    };
+  }, [isDemoMode, userId]);
+
+  // Subscribe to the active collaborative RepairSession in real time
+  useEffect(() => {
+    if (isDemoMode || !userId || !activeSessionId) {
+      setActiveSession(null);
+      activeSessionRef.current = null;
+      partnerStateRef.current.active = false;
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(db, 'repairSessions', activeSessionId),
+      (snap) => {
+        if (!snap.exists()) {
+          setActiveSession(null);
+          setActiveSessionId(null);
+          partnerStateRef.current.active = false;
+          setStatusMessage('Repair session was closed by the host.');
+          return;
+        }
+        const remote = parseSessionDoc(snap.id, snap.data() as Record<string, unknown>);
+        if (remote.status === 'completed') {
+          setActiveSession(null);
+          setActiveSessionId(null);
+          partnerStateRef.current.active = false;
+          setStatusMessage('Collaborative Repair Session ended.');
+          return;
+        }
+
+        setActiveSession(remote);
+        activeSessionRef.current = remote;
+
+        // 1. Sync engine type cleanly without echo loop
+        if (remote.engineType !== activeEngineRef.current.id) {
+          isRemoteEngineChangeRef.current = true;
+          setActiveEngineType(remote.engineType);
+        }
+
+        // 2. Sync identified defects & repaired defects across both students
+        setIdentifiedDefectIds(remote.identifiedDefects);
+        const syncedMap = mapDefectIdsToEngineMap(remote.repairedDefects);
+        repairedByEngineRef.current = syncedMap;
+        setRepairedByEngine(syncedMap);
+
+        const curDone = syncedMap[remote.engineType] || [];
+        Object.entries(defectVisualsRef.current).forEach(([defId, handles]) => {
+          const isDone = curDone.includes(defId);
+          handles.faultGroup.visible = !isDone;
+          handles.repairedGroup.visible = isDone;
+          const ringMat = handles.ringMesh.material as THREE.MeshStandardMaterial;
+          if (isDone) {
+            ringMat.color.setHex(0x10b981);
+            ringMat.emissive.setHex(0x059669);
+          } else {
+            ringMat.color.setHex(0xf59e0b);
+            ringMat.emissive.setHex(0xd97706);
+          }
+        });
+
+        // 3. Update live partner state for 3D avatar & Partner HUD Chip
+        const iAmHost = remote.hostId === userId;
+        const hasPartner = iAmHost ? Boolean(remote.guestId) : Boolean(remote.hostId);
+        const pTool = (iAmHost ? remote.guestTool : remote.hostTool) as RepairToolId | '';
+        partnerStateRef.current = {
+          active: hasPartner,
+          toolId: pTool || null,
+          action: iAmHost ? remote.guestAction : remote.hostAction,
+          defectId: iAmHost ? remote.guestDefectId : remote.hostDefectId,
+          posX: iAmHost ? remote.guestPosX : remote.hostPosX,
+          posZ: iAmHost ? remote.guestPosZ : remote.hostPosZ,
+        };
+
+        // 4. Surface partner event toast
+        const evKey = `${remote.updatedAt}|${remote.lastEventText}`;
+        if (
+          remote.lastEventText &&
+          remote.lastActorName &&
+          remote.lastActorName !== studentName.slice(0, 120) &&
+          lastRemoteEventRef.current !== evKey
+        ) {
+          lastRemoteEventRef.current = evKey;
+          setStatusMessage(`${remote.lastActorName}: ${remote.lastEventText}`);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, `repairSessions/${activeSessionId}`)
+    );
+
+    return () => unsub();
+  }, [activeSessionId, isDemoMode, studentName, userId]);
+
+  const syncSessionPatch = useCallback(
+    async (opts: {
+      engineType?: RepairEngineType;
+      identifiedDefects?: string[];
+      repairedDefects?: string[];
+      toolId?: RepairToolId | null;
+      action?: string;
+      defectId?: string;
+      posX?: number;
+      posZ?: number;
+      eventText?: string;
+      status?: RepairSession['status'];
+    }) => {
+      const sess = activeSessionRef.current;
+      if (!sess || isDemoMode || !userId || sess.status === 'completed') return;
+      const isHost = sess.hostId === userId;
+      const isGuest = sess.guestId === userId;
+      if (!isHost && !isGuest) return;
+
+      const patch: Record<string, unknown> = {
+        updatedAt: serverTimestamp(),
+      };
+      if (opts.engineType) patch.engineType = opts.engineType;
+      if (opts.identifiedDefects) patch.identifiedDefects = opts.identifiedDefects.slice(0, 40);
+      if (opts.repairedDefects) patch.repairedDefects = opts.repairedDefects.slice(0, 40);
+      if (opts.status) patch.status = opts.status;
+
+      const prefix = isHost ? 'host' : 'guest';
+      if (opts.toolId !== undefined) patch[`${prefix}Tool`] = opts.toolId || '';
+      if (opts.action !== undefined) patch[`${prefix}Action`] = opts.action.slice(0, 80);
+      if (opts.defectId !== undefined) patch[`${prefix}DefectId`] = opts.defectId.slice(0, 64);
+      if (opts.posX !== undefined) patch[`${prefix}PosX`] = Number(THREE.MathUtils.clamp(opts.posX, -9.5, 9.5).toFixed(2));
+      if (opts.posZ !== undefined) patch[`${prefix}PosZ`] = Number(THREE.MathUtils.clamp(opts.posZ, -9.5, 9.5).toFixed(2));
+      if (opts.eventText !== undefined) {
+        patch.lastEventText = opts.eventText.slice(0, 200);
+        patch.lastActorName = studentName.slice(0, 120);
+      }
+
+      try {
+        await updateDoc(doc(db, 'repairSessions', sess.id), patch);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `repairSessions/${sess.id}`);
+      }
+    },
+    [isDemoMode, studentName, userId]
+  );
+
+  const syncSessionPositionRef = useRef<(x: number, z: number) => void>(() => {});
+  useEffect(() => {
+    syncSessionPositionRef.current = (x: number, z: number) => {
+      if (!activeSessionRef.current) return;
+      void syncSessionPatch({ posX: x, posZ: z });
+    };
+  }, [syncSessionPatch]);
+
+  const handleCreateSession = useCallback(async () => {
+    if (isDemoMode || !userId) {
+      setSessionError('Sign in with Google to host a live Repair Session.');
+      return;
+    }
+    setSessionBusy(true);
+    setSessionError(null);
+    const code = generateSessionCode();
+    const curPos = rigRef.current?.root.position;
+    const allRepairedFlat = Object.values(repairedByEngineRef.current).flat().slice(0, 40);
+    const payload = {
+      sessionCode: code,
+      engineType: activeEngineRef.current.id,
+      status: 'waiting' as const,
+      hostId: userId,
+      hostName: studentName.slice(0, 120) || 'AME Trainee',
+      guestId: '',
+      guestName: '',
+      participantIds: [userId],
+      identifiedDefects: identifiedDefectIds.slice(0, 40),
+      repairedDefects: allRepairedFlat,
+      hostTool: heldToolRef.current || '',
+      hostAction: 'Hosting Bay 04',
+      hostDefectId: selectedDefectRef.current || '',
+      hostPosX: Number((curPos?.x ?? -2.2).toFixed(2)),
+      hostPosZ: Number((curPos?.z ?? 2.75).toFixed(2)),
+      guestTool: '',
+      guestAction: '',
+      guestDefectId: '',
+      guestPosX: -1.2,
+      guestPosZ: 2.95,
+      lastEventText: `Created session ${code} (${activeEngineRef.current.name})`,
+      lastActorName: studentName.slice(0, 120) || 'AME Trainee',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'repairSessions', code), payload);
+      setActiveSessionId(code);
+      setStatusMessage(`Live Repair Session ${code} created! Share code with your partner.`);
+    } catch (err) {
+      setSessionError('Unable to create session. Check Firebase connection.');
+      handleFirestoreError(err, OperationType.CREATE, `repairSessions/${code}`);
+    } finally {
+      setSessionBusy(false);
+    }
+  }, [identifiedDefectIds, isDemoMode, studentName, userId]);
+
+  const handleJoinSession = useCallback(
+    async (rawCode: string) => {
+      if (isDemoMode || !userId) {
+        setSessionError('Sign in with Google to join a live Repair Session.');
+        return;
+      }
+      const code = rawCode.trim().toUpperCase();
+      if (!code || !/^[A-Z0-9\-]+$/.test(code)) {
+        setSessionError('Enter a valid room code (e.g. BAY-7K4M).');
+        return;
+      }
+      setSessionBusy(true);
+      setSessionError(null);
+      try {
+        const ref = doc(db, 'repairSessions', code);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          setSessionError(`Session ${code} not found.`);
+          return;
+        }
+        const existing = parseSessionDoc(snap.id, snap.data() as Record<string, unknown>);
+        if (existing.hostId === userId || existing.guestId === userId) {
+          setActiveSessionId(existing.id);
+          return;
+        }
+        if (existing.status !== 'waiting' || existing.guestId) {
+          setSessionError(`Session ${code} already has 2 students active.`);
+          return;
+        }
+        const curPos = rigRef.current?.root.position;
+        await updateDoc(ref, {
+          guestId: userId,
+          guestName: studentName.slice(0, 120) || 'Partner Student',
+          participantIds: [existing.hostId, userId],
+          status: 'active',
+          guestTool: heldToolRef.current || '',
+          guestAction: 'Joined Bay 04',
+          guestDefectId: '',
+          guestPosX: Number((curPos?.x ?? -1.2).toFixed(2)),
+          guestPosZ: Number((curPos?.z ?? 2.95).toFixed(2)),
+          lastEventText: `Joined session ${code}`,
+          lastActorName: studentName.slice(0, 120) || 'Partner Student',
+          updatedAt: serverTimestamp(),
+        });
+        setActiveSessionId(existing.id);
+        setJoinCodeInput('');
+        setStatusMessage(`Joined ${existing.hostName} in Repair Session ${code}!`);
+      } catch (err) {
+        setSessionError('Failed to join Repair Session.');
+        handleFirestoreError(err, OperationType.UPDATE, `repairSessions/${code}`);
+      } finally {
+        setSessionBusy(false);
+      }
+    },
+    [isDemoMode, studentName, userId]
+  );
+
+  const handleLeaveSession = useCallback(async () => {
+    const sess = activeSessionRef.current;
+    if (!sess || isDemoMode || !userId) {
+      setActiveSessionId(null);
+      setActiveSession(null);
+      partnerStateRef.current.active = false;
+      return;
+    }
+    setSessionBusy(true);
+    try {
+      if (sess.hostId === userId) {
+        await updateDoc(doc(db, 'repairSessions', sess.id), {
+          status: 'completed',
+          hostAction: 'Closed session',
+          lastEventText: 'Ended collaborative session',
+          lastActorName: studentName.slice(0, 120),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (sess.guestId === userId) {
+        await updateDoc(doc(db, 'repairSessions', sess.id), {
+          guestId: '',
+          guestName: '',
+          participantIds: [sess.hostId],
+          status: 'waiting',
+          guestTool: '',
+          guestAction: '',
+          guestDefectId: '',
+          lastEventText: 'Left Repair Bay session',
+          lastActorName: studentName.slice(0, 120),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setActiveSessionId(null);
+      setActiveSession(null);
+      partnerStateRef.current.active = false;
+      setStatusMessage('Left collaborative Repair Session.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `repairSessions/${sess.id}`);
+    } finally {
+      setSessionBusy(false);
+    }
+  }, [isDemoMode, studentName, userId]);
+
+  const handleSelectEngineType = useCallback(
+    (nextEngine: RepairEngineType) => {
+      setActiveEngineType(nextEngine);
+      if (activeSessionRef.current) {
+        const eng = REPAIR_ENGINES.find((e) => e.id === nextEngine);
+        void syncSessionPatch({
+          engineType: nextEngine,
+          action: `Switched to ${eng?.name || nextEngine}`,
+          eventText: `Mounted ${eng?.name || nextEngine} on Bay 04 stand`,
+        });
+      }
+    },
+    [syncSessionPatch]
+  );
+
   const activeDefect: EngineDefectSpec = useMemo(
     () => activeDefects.find((d) => d.id === selectedDefectId) || activeDefects[0],
     [activeDefects, selectedDefectId]
@@ -350,49 +803,61 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
   const fodCleared = allRepaired && heldToolId === null;
 
   // Swap 3D tool mesh in mechanic's hand & update FOD shadow tray visibility
-  const equipToolImmediate = useCallback((toolId: RepairToolId | null) => {
-    const rig = rigRef.current;
-    const tray = trayToolMeshesRef.current;
-    if (!rig || !tray) return;
+  const equipToolImmediate = useCallback(
+    (toolId: RepairToolId | null) => {
+      const rig = rigRef.current;
+      const tray = trayToolMeshesRef.current;
+      if (!rig || !tray) return;
 
-    // Return previous tool visually to tray
-    if (heldMeshRef.current) {
-      rig.rightHandSocket.remove(heldMeshRef.current);
-      heldMeshRef.current.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry.dispose();
-          if (Array.isArray(mesh.material)) {
-            mesh.material.forEach((m) => m.dispose());
-          } else {
-            mesh.material.dispose();
+      // Return previous tool visually to tray
+      if (heldMeshRef.current) {
+        rig.rightHandSocket.remove(heldMeshRef.current);
+        heldMeshRef.current.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.geometry.dispose();
+            if (Array.isArray(mesh.material)) {
+              mesh.material.forEach((m) => m.dispose());
+            } else {
+              mesh.material.dispose();
+            }
           }
-        }
+        });
+        heldMeshRef.current = null;
+      }
+
+      (Object.keys(tray) as RepairToolId[]).forEach((id) => {
+        tray[id].visible = id !== toolId && id !== partnerStateRef.current.toolId;
       });
-      heldMeshRef.current = null;
-    }
 
-    (Object.keys(tray) as RepairToolId[]).forEach((id) => {
-      tray[id].visible = id !== toolId;
-    });
+      if (toolId) {
+        const handMesh = buildToolMesh(toolId);
+        handMesh.scale.setScalar(1.08);
+        rig.rightHandSocket.add(handMesh);
+        heldMeshRef.current = handMesh;
+        playMechanicSound(audioCtxRef, soundEnabledRef.current, 'grab');
+      } else {
+        playMechanicSound(audioCtxRef, soundEnabledRef.current, 'return');
+      }
 
-    if (toolId) {
-      const handMesh = buildToolMesh(toolId);
-      handMesh.scale.setScalar(1.08);
-      rig.rightHandSocket.add(handMesh);
-      heldMeshRef.current = handMesh;
-      playMechanicSound(audioCtxRef, soundEnabledRef.current, 'grab');
-    } else {
-      playMechanicSound(audioCtxRef, soundEnabledRef.current, 'return');
-    }
+      heldToolRef.current = toolId;
+      setHeldToolId(toolId);
+      isRepairingRef.current = false;
+      setIsRepairing(false);
+      repairProgressRef.current = 0;
+      setRepairProgress(0);
 
-    heldToolRef.current = toolId;
-    setHeldToolId(toolId);
-    isRepairingRef.current = false;
-    setIsRepairing(false);
-    repairProgressRef.current = 0;
-    setRepairProgress(0);
-  }, []);
+      if (activeSessionRef.current) {
+        const spec = toolId ? REPAIR_TOOLS.find((t) => t.id === toolId) : null;
+        void syncSessionPatch({
+          toolId,
+          action: spec ? `Holding ${spec.shortName}` : 'Hands empty (FOD Safe)',
+          eventText: spec ? `Grabbed ${spec.shortName}` : 'Returned tool to FOD shadow tray',
+        });
+      }
+    },
+    [syncSessionPatch]
+  );
 
   const walkToTrolleyAndHandleTool = useCallback(
     (targetToolId: RepairToolId | 'return-only') => {
@@ -441,56 +906,86 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     [equipToolImmediate]
   );
 
-  const walkToDefect = useCallback((defect: EngineDefectSpec, autoStartRepair = false) => {
-    setSelectedDefectId(defect.id);
-    selectedDefectRef.current = defect.id;
-    repairProgressRef.current = 0;
-    setRepairProgress(0);
-    isRepairingRef.current = false;
-    setIsRepairing(false);
+  const walkToDefect = useCallback(
+    (defect: EngineDefectSpec, autoStartRepair = false) => {
+      setSelectedDefectId(defect.id);
+      selectedDefectRef.current = defect.id;
+      repairProgressRef.current = 0;
+      setRepairProgress(0);
+      isRepairingRef.current = false;
+      setIsRepairing(false);
 
-    const onReach = () => {
-      const doneList = repairedByEngineRef.current[activeEngineRef.current.id] || [];
-      if (doneList.includes(defect.id)) {
-        setStatusMessage(`${defect.code} (${defect.title}) is already serviceable.`);
-        return;
-      }
-      const reqTool = REPAIR_TOOLS.find((t) => t.id === defect.requiredToolId)!;
-      if (autoStartRepair) {
-        if (heldToolRef.current === defect.requiredToolId) {
-          isRepairingRef.current = true;
-          setIsRepairing(true);
-          setStatusMessage(`Repairing ${defect.code}: ${defect.actionVerb}...`);
+      // Mark defect as identified locally & in collaborative session
+      setIdentifiedDefectIds((prev) => {
+        const next = prev.includes(defect.id) ? prev : [...prev, defect.id].slice(0, 40);
+        if (activeSessionRef.current) {
+          const baseIdentified = activeSessionRef.current.identifiedDefects;
+          const mergedIdentified = baseIdentified.includes(defect.id)
+            ? baseIdentified
+            : [...baseIdentified, defect.id].slice(0, 40);
+          void syncSessionPatch({
+            identifiedDefects: mergedIdentified,
+            defectId: defect.id,
+            action: `Inspecting ${defect.code}`,
+            eventText: baseIdentified.includes(defect.id)
+              ? undefined
+              : `Identified ${defect.code} (${defect.title})`,
+          });
+        }
+        return next;
+      });
+
+      const onReach = () => {
+        const doneList = repairedByEngineRef.current[activeEngineRef.current.id] || [];
+        if (doneList.includes(defect.id)) {
+          setStatusMessage(`${defect.code} (${defect.title}) is already serviceable.`);
+          return;
+        }
+        const reqTool = REPAIR_TOOLS.find((t) => t.id === defect.requiredToolId)!;
+        if (autoStartRepair) {
+          if (heldToolRef.current === defect.requiredToolId) {
+            isRepairingRef.current = true;
+            setIsRepairing(true);
+            setStatusMessage(`Repairing ${defect.code}: ${defect.actionVerb}...`);
+            if (activeSessionRef.current) {
+              void syncSessionPatch({
+                defectId: defect.id,
+                action: `Repairing ${defect.code}`,
+                eventText: `Started ${defect.actionVerb} on ${defect.code}`,
+              });
+            }
+          } else {
+            setWrongToolCount((c) => c + 1);
+            playMechanicSound(audioCtxRef, soundEnabledRef.current, 'error');
+            setStatusMessage(
+              `Wrong tool! ${defect.code} requires ${reqTool.name}. Click it on the red trolley.`
+            );
+          }
         } else {
-          setWrongToolCount((c) => c + 1);
-          playMechanicSound(audioCtxRef, soundEnabledRef.current, 'error');
           setStatusMessage(
-            `Wrong tool! ${defect.code} requires ${reqTool.name}. Click it on the red trolley.`
+            `Positioned at ${defect.zoneLabel} (${defect.code}). Required tool: ${reqTool.shortName}.`
           );
         }
-      } else {
-        setStatusMessage(
-          `Positioned at ${defect.zoneLabel} (${defect.code}). Required tool: ${reqTool.shortName}.`
-        );
+      };
+
+      const rig = rigRef.current;
+      const standVec = new THREE.Vector3(...defect.standPos);
+      const lookVec = new THREE.Vector3(...defect.defectWorldPos);
+
+      if (rig && rig.root.position.distanceTo(standVec) < 0.75) {
+        onReach();
+        return;
       }
-    };
 
-    const rig = rigRef.current;
-    const standVec = new THREE.Vector3(...defect.standPos);
-    const lookVec = new THREE.Vector3(...defect.defectWorldPos);
-
-    if (rig && rig.root.position.distanceTo(standVec) < 0.75) {
-      onReach();
-      return;
-    }
-
-    setStatusMessage(`Walking to ${defect.zoneLabel} (${defect.code})...`);
-    walkCmdRef.current = {
-      target: standVec,
-      lookAt: lookVec,
-      onArrive: onReach,
-    };
-  }, []);
+      setStatusMessage(`Walking to ${defect.zoneLabel} (${defect.code})...`);
+      walkCmdRef.current = {
+        target: standVec,
+        lookAt: lookVec,
+        onArrive: onReach,
+      };
+    },
+    [syncSessionPatch]
+  );
 
   const triggerRepairAction = useCallback(() => {
     const curDefects = activeEngineRef.current.defects;
@@ -532,12 +1027,49 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     if (isRepairingRef.current) {
       isRepairingRef.current = false;
       setIsRepairing(false);
+      if (activeSessionRef.current) {
+        void syncSessionPatch({ action: `Standing by at ${targetDefect.code}` });
+      }
     } else {
       isRepairingRef.current = true;
       setIsRepairing(true);
       setStatusMessage(`Performing ${targetDefect.actionVerb} on ${targetDefect.code}...`);
+      if (activeSessionRef.current) {
+        const baseId = activeSessionRef.current.identifiedDefects;
+        const mergedId = baseId.includes(targetDefect.id)
+          ? baseId
+          : [...baseId, targetDefect.id].slice(0, 40);
+        void syncSessionPatch({
+          identifiedDefects: mergedId,
+          defectId: targetDefect.id,
+          action: `Repairing ${targetDefect.code}`,
+          eventText: `Repairing ${targetDefect.code} with ${reqTool.shortName}`,
+        });
+      }
     }
-  }, [activeDefect, nearDefectId, walkToDefect]);
+  }, [activeDefect, nearDefectId, syncSessionPatch, walkToDefect]);
+
+  const completeDefectRef = useRef<(defect: EngineDefectSpec) => void>(() => {});
+  useEffect(() => {
+    completeDefectRef.current = (defect: EngineDefectSpec) => {
+      if (!activeSessionRef.current) return;
+      const baseRepaired = activeSessionRef.current.repairedDefects;
+      const mergedRepaired = baseRepaired.includes(defect.id)
+        ? baseRepaired
+        : [...baseRepaired, defect.id].slice(0, 40);
+      const baseIdentified = activeSessionRef.current.identifiedDefects;
+      const mergedIdentified = baseIdentified.includes(defect.id)
+        ? baseIdentified
+        : [...baseIdentified, defect.id].slice(0, 40);
+      void syncSessionPatch({
+        identifiedDefects: mergedIdentified,
+        repairedDefects: mergedRepaired,
+        defectId: defect.id,
+        action: `Rectified ${defect.code}`,
+        eventText: `Verified & repaired ${defect.code} (${defect.title})`,
+      });
+    };
+  }, [syncSessionPatch]);
 
   const handleResetBay = useCallback(() => {
     equipToolImmediate(null);
@@ -572,12 +1104,42 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     });
 
     resetBayTriggerRef.current?.();
-  }, [equipToolImmediate]);
+
+    if (activeSessionRef.current) {
+      const prefixSet = new Set(activeEngineRef.current.defects.map((d) => d.id));
+      const keptRepaired = activeSessionRef.current.repairedDefects.filter((id) => !prefixSet.has(id));
+      const keptIdentified = activeSessionRef.current.identifiedDefects.filter((id) => !prefixSet.has(id));
+      setIdentifiedDefectIds(keptIdentified);
+      void syncSessionPatch({
+        repairedDefects: keptRepaired,
+        identifiedDefects: keptIdentified,
+        toolId: null,
+        action: `Reset ${activeEngineRef.current.name} bay`,
+        eventText: `Reset ${activeEngineRef.current.name} Bay 04 defects`,
+      });
+    }
+  }, [equipToolImmediate, syncSessionPatch]);
 
   const handleSignOffWorkOrder = useCallback(() => {
     if (!fodCleared || workOrderSigned) return;
     const penalty = Math.min(20, wrongToolCount * 4);
     const marksAwarded = Math.max(75, 100 - penalty);
+    const prevBest = priorClaimedScore;
+    setSignedScoresByEngine((prev) => ({ ...prev, [activeEngine.id]: marksAwarded }));
+    setBestClaimedScoresByEngine((prev) => ({
+      ...prev,
+      [activeEngine.id]: Math.max(prev[activeEngine.id] ?? 0, marksAwarded),
+    }));
+    setCelebrationKey((k) => k + 1);
+    playMechanicSound(audioCtxRef, soundEnabledRef.current, 'complete');
+
+    if (prevBest !== null && marksAwarded <= prevBest) {
+      setStatusMessage(
+        `${activeEngine.name} practice replay verified (${marksAwarded}% — +0 XP; prior ${prevBest}% best already claimed).`
+      );
+      return;
+    }
+
     const payload: Omit<InspectionReport, 'id' | 'userId' | 'createdAt'> = {
       studentName,
       engineModel: `${activeEngine.name} (${activeEngine.categoryLabel} Bay 04)`,
@@ -591,13 +1153,23 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
           ? `Zero-FOD ${activeEngine.name} Sign-Off`
           : `${activeEngine.name} Repairs Verified`,
     };
-    setSignedScoresByEngine((prev) => ({ ...prev, [activeEngine.id]: marksAwarded }));
-    playMechanicSound(audioCtxRef, soundEnabledRef.current, 'complete');
+    const deltaXp = prevBest === null ? marksAwarded * 2 : (marksAwarded - prevBest) * 2;
     setStatusMessage(
-      `${activeEngine.name} work order signed off (${marksAwarded}% score synced to Leaderboard!).`
+      prevBest === null
+        ? `${activeEngine.name} work order signed off (${marksAwarded}% · +${deltaXp} XP synced to Leaderboard!).`
+        : `${activeEngine.name} personal best improved to ${marksAwarded}% (+${deltaXp} improvement XP)!`
     );
     onSubmitReport(payload);
-  }, [activeDefects.length, activeEngine, fodCleared, onSubmitReport, studentName, workOrderSigned, wrongToolCount]);
+  }, [
+    activeDefects.length,
+    activeEngine,
+    fodCleared,
+    onSubmitReport,
+    priorClaimedScore,
+    studentName,
+    workOrderSigned,
+    wrongToolCount,
+  ]);
 
   // Keyboard bindings (WASD / Arrows / E / F / H)
   useEffect(() => {
@@ -754,11 +1326,18 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     scene.add(trolleyGroup);
     trayToolMeshesRef.current = trayToolMeshes;
 
-    const rig = buildMechanicCharacter();
+    const rig = buildMechanicCharacter('primary');
     rig.root.position.set(-2.2, 0, 2.75);
     rig.root.rotation.y = Math.PI * 0.85;
     scene.add(rig.root);
     rigRef.current = rig;
+
+    const partnerRig = buildMechanicCharacter('partner');
+    partnerRig.root.position.set(-1.2, 0, 2.95);
+    partnerRig.root.rotation.y = Math.PI * 0.85;
+    partnerRig.root.visible = false;
+    scene.add(partnerRig.root);
+    partnerRigRef.current = partnerRig;
 
     const initialDone = repairedByEngineRef.current[initialEngine.id] || [];
     const defectVisuals: Record<string, DefectVisualHandles> = {};
@@ -902,9 +1481,12 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     let disposed = false;
     let elapsed = 0;
     let walkPhase = 0;
+    let partnerWalkPhase = 0;
     let soundPulseTimer = 0;
     let uiSyncTimer = 0;
     const clock = new THREE.Clock();
+    const _partnerTarget = new THREE.Vector3();
+    const _partnerDelta = new THREE.Vector3();
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1126,6 +1708,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
             repairedByEngineRef.current = updatedMap;
             setRepairedByEngine(updatedMap);
             playMechanicSound(audioCtxRef, soundEnabledRef.current, 'complete');
+            completeDefectRef.current(activeDef);
 
             if (updated.length === curDefects.length) {
               setStatusMessage(
@@ -1162,6 +1745,91 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
         );
       }
 
+      // 2b. Partner Mechanic Real-Time 3D Presence & Tool Animation
+      const pState = partnerStateRef.current;
+      partnerRig.root.visible = pState.active;
+      if (pState.active) {
+        if (partnerHeldToolIdRef.current !== pState.toolId) {
+          if (partnerHeldMeshRef.current) {
+            partnerRig.rightHandSocket.remove(partnerHeldMeshRef.current);
+            partnerHeldMeshRef.current.traverse((obj) => {
+              const mesh = obj as THREE.Mesh;
+              if (mesh.isMesh) {
+                mesh.geometry.dispose();
+                if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
+                else mesh.material.dispose();
+              }
+            });
+            partnerHeldMeshRef.current = null;
+          }
+          if (pState.toolId) {
+            const pm = buildToolMesh(pState.toolId);
+            pm.scale.setScalar(1.08);
+            partnerRig.rightHandSocket.add(pm);
+            partnerHeldMeshRef.current = pm;
+          }
+          partnerHeldToolIdRef.current = pState.toolId;
+          if (trayToolMeshesRef.current) {
+            (Object.keys(trayToolMeshesRef.current) as RepairToolId[]).forEach((id) => {
+              trayToolMeshesRef.current![id].visible = id !== heldToolRef.current && id !== pState.toolId;
+            });
+          }
+        }
+
+        _partnerTarget.set(pState.posX, 0, pState.posZ);
+        _partnerDelta.subVectors(_partnerTarget, partnerRig.root.position);
+        _partnerDelta.y = 0;
+        const pDist = _partnerDelta.length();
+        const partnerMoving = pDist > 0.08;
+        if (partnerMoving) {
+          const step = Math.min(pDist, 3.2 * dt);
+          _partnerDelta.normalize();
+          partnerRig.root.position.addScaledVector(_partnerDelta, step);
+          _yZero.copy(partnerRig.root.position).add(_partnerDelta);
+          _lookMat.lookAt(_yZero, partnerRig.root.position, _upAxis);
+          _targetQuat.setFromRotationMatrix(_lookMat);
+          partnerRig.root.quaternion.slerp(_targetQuat, Math.min(1, dt * 10));
+
+          partnerWalkPhase += dt * 10.5;
+          partnerRig.leftLeg.rotation.x = Math.sin(partnerWalkPhase) * 0.5;
+          partnerRig.rightLeg.rotation.x = -Math.sin(partnerWalkPhase) * 0.5;
+          partnerRig.leftArm.rotation.x = -Math.sin(partnerWalkPhase) * 0.34;
+          partnerRig.hips.position.y = 0.88 + Math.abs(Math.sin(partnerWalkPhase)) * 0.032;
+        } else {
+          partnerRig.leftLeg.rotation.x = THREE.MathUtils.damp(partnerRig.leftLeg.rotation.x, 0, 10, dt);
+          partnerRig.rightLeg.rotation.x = THREE.MathUtils.damp(partnerRig.rightLeg.rotation.x, 0, 10, dt);
+          partnerRig.leftArm.rotation.x = THREE.MathUtils.damp(partnerRig.leftArm.rotation.x, 0, 10, dt);
+          partnerRig.hips.position.y = THREE.MathUtils.damp(partnerRig.hips.position.y, 0.88, 10, dt);
+        }
+
+        const partnerRepairing = pState.action.startsWith('Repairing') && !partnerMoving;
+        if (partnerRepairing) {
+          const pDef = curDefects.find((d) => d.id === pState.defectId);
+          if (pDef) {
+            _targetWorld.set(pDef.defectWorldPos[0], 0, pDef.defectWorldPos[2]);
+            _lookMat.lookAt(_targetWorld, partnerRig.root.position, _upAxis);
+            _targetQuat.setFromRotationMatrix(_lookMat);
+            partnerRig.root.quaternion.slerp(_targetQuat, Math.min(1, dt * 9));
+          }
+          partnerRig.rightArm.rotation.x = -1.1 + Math.sin(elapsed * 12) * 0.24;
+          partnerRig.rightForearm.rotation.x = -0.58 + Math.cos(elapsed * 12) * 0.16;
+        } else {
+          const pCarry = Boolean(pState.toolId);
+          partnerRig.rightArm.rotation.x = THREE.MathUtils.damp(
+            partnerRig.rightArm.rotation.x,
+            pCarry ? -0.52 : 0,
+            10,
+            dt
+          );
+          partnerRig.rightForearm.rotation.x = THREE.MathUtils.damp(
+            partnerRig.rightForearm.rotation.x,
+            pCarry ? -0.78 : -0.1,
+            10,
+            dt
+          );
+        }
+      }
+
       // Gentle beacon spin on unrepaired defect rings (when markers enabled)
       const doneForEngine = repairedByEngineRef.current[curEngine.id] || [];
       curDefects.forEach((def, idx) => {
@@ -1181,7 +1849,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
         }
       });
 
-      // Throttled HUD state sync (~12 Hz) for proximity & live repair bar
+      // Throttled HUD state sync (~12 Hz) for proximity, live repair bar & multiplayer pos
       if (uiSyncTimer >= 0.08) {
         uiSyncTimer = 0;
         const closeTrolley = rig.root.position.distanceTo(TROLLEY_STAND_POS) < 1.2;
@@ -1200,6 +1868,22 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
         setNearDefectId(closestDef);
         if (isRepairingRef.current) {
           setRepairProgress(repairProgressRef.current);
+        }
+
+        if (activeSessionRef.current) {
+          const nowMs = performance.now();
+          const last = lastSyncedPosRef.current;
+          const movedSq =
+            (rig.root.position.x - last.x) * (rig.root.position.x - last.x) +
+            (rig.root.position.z - last.z) * (rig.root.position.z - last.z);
+          if (nowMs - last.at >= 320 && movedSq > 0.025) {
+            lastSyncedPosRef.current = {
+              x: rig.root.position.x,
+              z: rig.root.position.z,
+              at: nowMs,
+            };
+            syncSessionPositionRef.current(rig.root.position.x, rig.root.position.z);
+          }
         }
       }
 
@@ -1255,6 +1939,9 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
       processHostRef.current = null;
       processVisualRef.current = null;
       fanRotorRef.current = null;
+      partnerRigRef.current = null;
+      partnerHeldMeshRef.current = null;
+      partnerHeldToolIdRef.current = null;
       defectVisualsRef.current = {};
       if (container) container.innerHTML = '';
     };
@@ -1340,15 +2027,247 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
     return `Borescope Scan: ${pct}%`;
   }, [activeDefect.requiredToolId, repairProgress]);
 
+  const iAmHost = activeSession ? activeSession.hostId === userId : true;
+  const partnerName = activeSession
+    ? iAmHost
+      ? activeSession.guestName
+      : activeSession.hostName
+    : '';
+  const partnerToolId = activeSession
+    ? ((iAmHost ? activeSession.guestTool : activeSession.hostTool) as RepairToolId | '')
+    : '';
+  const partnerToolSpec = partnerToolId
+    ? REPAIR_TOOLS.find((t) => t.id === partnerToolId) || null
+    : null;
+  const partnerAction = activeSession
+    ? iAmHost
+      ? activeSession.guestAction
+      : activeSession.hostAction
+    : '';
+  const partnerDefectId = activeSession
+    ? iAmHost
+      ? activeSession.guestDefectId
+      : activeSession.hostDefectId
+    : '';
+
   return (
-    <div className="space-y-3">
-      {/* Educational Aviation Safety Banner + Engine Type Selector Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950">
-        <div className="flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-          <div className="text-xs leading-relaxed">
-            <span className="font-semibold">Simulated Hangar Training Exercise Only:</span> Practice FOD-controlled tool selection across all 5 engine types. Real maintenance requires an approved AMM and licensed engineer release.
-          </div>
+    <div className="space-y-4">
+      <AeroCelebrationBurst triggerKey={celebrationKey} />
+      <AeroPageHeader
+        theme="activities"
+        eyebrow="BAY 04 · INTERACTIVE MAINTENANCE"
+        title="3D Aircraft Engine Repair Bay"
+        description="Practice FOD-controlled tool accountability, walk-up inspection, and multi-engine defect rectification across 5 propulsion bays."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              aeroAudio.playUiSound('click');
+              setCoopPanelOpen((o) => !o);
+            }}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--aero-radius-md)] text-xs font-semibold border aero-transition whitespace-nowrap cursor-pointer shrink-0 ${
+              activeSession
+                ? 'bg-emerald-700 border-emerald-400 text-white'
+                : 'bg-orange-500 border-orange-400 text-slate-950 hover:bg-orange-400'
+            }`}
+          >
+            {activeSession ? (
+              <Radio className="w-3.5 h-3.5 text-emerald-200 animate-pulse motion-reduce:animate-none" />
+            ) : (
+              <Users className="w-3.5 h-3.5" />
+            )}
+            {activeSession ? `Live Co-Op · ${activeSession.sessionCode}` : 'Real-Time Repair Session'}
+          </button>
+        }
+      />
+
+      {/* Real-Time 2-Student Repair Session Panel */}
+      <AeroReveal show={Boolean(coopPanelOpen || activeSession)} yOffset={-6}>
+        <div className="p-3.5 sm:p-4 rounded-[var(--aero-radius-xl)] bg-[#0B192C] aero-blueprint-grid border border-[#1E3352] text-white space-y-3 shadow-[var(--aero-shadow-md)]">
+          {isDemoMode ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="text-slate-300 leading-relaxed">
+                <strong className="text-sky-300">Real-Time 2-Student Session:</strong> Sign out of
+                Demo Mode and log in with Google so Firestore can synchronize identified defects,
+                tool usage, and 3D mechanic positions live between two students.
+              </div>
+              <button
+                type="button"
+                onClick={() => setCoopPanelOpen(false)}
+                className="px-2.5 py-1 rounded-[var(--aero-radius-md)] bg-[#172E4D] text-slate-300 hover:text-white text-[11px] self-start cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          ) : activeSession ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--aero-radius-md)] bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-semibold font-mono tabular-nums">
+                    <Radio className="w-3.5 h-3.5 animate-pulse motion-reduce:animate-none" />
+                    Session {activeSession.sessionCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(activeSession.sessionCode).catch(() => {});
+                      setCopiedCode(true);
+                      window.setTimeout(() => setCopiedCode(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[var(--aero-radius-md)] bg-[#172E4D] hover:bg-[#1E3A5F] border border-[#2C4870] text-[11px] text-slate-200 cursor-pointer"
+                  >
+                    {copiedCode ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    {copiedCode ? 'Copied' : 'Copy Code'}
+                  </button>
+                  <span className="text-[11px] text-slate-400">
+                    Identified:{' '}
+                    <strong className="text-sky-300 font-mono tabular-nums">
+                      {identifiedDefectIds.length}
+                    </strong>{' '}
+                    · Repaired:{' '}
+                    <strong className="text-emerald-400 font-mono tabular-nums">
+                      {activeSession.repairedDefects.length}
+                    </strong>
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={sessionBusy}
+                  onClick={() => void handleLeaveSession()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--aero-radius-md)] bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-[11px] font-medium cursor-pointer self-start sm:self-auto"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  {iAmHost ? 'End Session' : 'Leave Session'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 rounded-[var(--aero-radius-lg)] bg-[#06101E]/85 border border-[#0284C7]/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sky-300">
+                      You ({iAmHost ? 'Host' : 'Partner'}) · {studentName}
+                    </span>
+                    <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#172E4D] text-slate-200">
+                      {heldToolSpec ? heldToolSpec.shortName : 'Hands Empty'}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-1 truncate">
+                    {isRepairing ? `Repairing ${activeDefect.code}` : `Selected ${activeDefect.code}`}
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-[var(--aero-radius-lg)] bg-[#06101E]/85 border border-amber-500/40">
+                  {partnerName ? (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-amber-300">
+                          Partner · {partnerName}
+                        </span>
+                        <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#172E4D] text-amber-200">
+                          {partnerToolSpec ? partnerToolSpec.shortName : 'Hands Empty'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-300 mt-1 truncate">
+                        {partnerAction || 'In Hangar Bay 04'}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-[11px] text-slate-300 flex items-center justify-between gap-2 h-full">
+                      <span>
+                        Waiting for second student to join with code{' '}
+                        <strong className="text-amber-300 font-mono tabular-nums">
+                          {activeSession.sessionCode}
+                        </strong>
+                        ...
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="font-display text-xs font-semibold text-white">
+                    Real-Time Repair Session (2-Student Sync)
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    Share one engine bay with a coursemate to inspect defects, pass tools cleanly,
+                    and see each other&apos;s actions live.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={sessionBusy}
+                  onClick={() => void handleCreateSession()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--aero-radius-md)] bg-[#0EA5E9] hover:bg-sky-400 text-slate-950 text-xs font-semibold cursor-pointer shrink-0 self-start sm:self-auto"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Create Room ({activeEngine.name})
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="text"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Enter Room Code (e.g. BAY-7K4M)"
+                  className="flex-1 px-3 py-1.5 rounded-[var(--aero-radius-md)] bg-[#06101E] border border-[#1E3352] text-xs text-white placeholder:text-slate-500 font-mono tabular-nums focus:outline-none focus:border-[#0EA5E9]"
+                />
+                <button
+                  type="button"
+                  disabled={sessionBusy || !joinCodeInput.trim()}
+                  onClick={() => void handleJoinSession(joinCodeInput)}
+                  className="px-3.5 py-1.5 rounded-[var(--aero-radius-md)] bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 text-xs font-semibold cursor-pointer"
+                >
+                  Join Session
+                </button>
+              </div>
+
+              {waitingSessions.length > 0 && (
+                <div className="pt-1.5 border-t border-[#1E3352] space-y-1.5">
+                  <div className="text-[11px] font-medium text-slate-400">
+                    Open Waiting Sessions ({waitingSessions.length}):
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {waitingSessions.map((ws) => (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        disabled={sessionBusy}
+                        onClick={() => void handleJoinSession(ws.sessionCode)}
+                        className="px-2.5 py-1.5 rounded-[var(--aero-radius-md)] bg-[#06101E] hover:bg-[#172E4D] border border-[#1E3352] text-[11px] text-slate-200 inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <span className="font-mono tabular-nums font-semibold text-sky-300">
+                          {ws.sessionCode}
+                        </span>
+                        <span>{ws.hostName}</span>
+                        <span className="text-slate-400">({ws.engineType})</span>
+                        <span className="text-emerald-400 font-semibold">Join →</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {sessionError && <div className="text-[11px] text-rose-300">{sessionError}</div>}
+            </div>
+          )}
+        </div>
+      </AeroReveal>
+
+      {/* Mandatory Aviation Safety Disclaimer */}
+      <div className="p-4 rounded-[var(--aero-radius-lg)] bg-[var(--aero-warning-soft)] border border-[var(--aero-warning-border)] text-[var(--aero-warning-text)] flex items-start gap-3">
+        <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[var(--aero-warning)]" aria-hidden="true" />
+        <div className="text-xs leading-relaxed font-medium">
+          <strong className="font-semibold uppercase tracking-wide">EDUCATIONAL SIMULATION ONLY</strong> — Always consult the current approved Aircraft Maintenance Manual (AMM), applicable manufacturer instructions, and Maintenance Organisation Procedures before performing any real aircraft maintenance.
         </div>
       </div>
 
@@ -1363,26 +2282,32 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
             <button
               key={eng.id}
               type="button"
-              onClick={() => setActiveEngineType(eng.id)}
-              className={`px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer shrink-0 flex items-center gap-2.5 ${
+              onClick={() => handleSelectEngineType(eng.id)}
+              className={`px-3.5 py-2.5 rounded-[var(--aero-radius-lg)] border text-left aero-transition aero-focus-ring cursor-pointer shrink-0 flex items-center gap-3 ${
                 isSelected
-                  ? 'bg-slate-900 border-sky-500 text-white shadow-sm'
-                  : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300'
+                  ? 'bg-[#0B192C] border-[#0284C7] text-white shadow-[var(--aero-shadow-glow-cyan)]'
+                  : 'bg-[var(--aero-surface)] border-[var(--aero-border)] text-[var(--aero-text-primary)] hover:border-[var(--aero-secondary)]'
               }`}
             >
               <div>
-                <div className="text-[10px] uppercase tracking-wider font-semibold text-sky-500">
+                <div
+                  className={`text-[10px] uppercase tracking-wider font-semibold ${
+                    isSelected ? 'text-sky-300' : 'text-[var(--aero-accent-text)]'
+                  }`}
+                >
                   {eng.categoryLabel}
                 </div>
-                <div className="text-xs font-semibold leading-tight">{eng.name}</div>
+                <div className="font-display text-xs font-semibold leading-tight mt-0.5">
+                  {eng.name}
+                </div>
               </div>
               <span
-                className={`text-[11px] font-mono-num px-1.5 py-0.5 rounded-md font-semibold ${
+                className={`text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-[var(--aero-radius-sm)] font-semibold ${
                   complete
-                    ? 'bg-emerald-500/20 text-emerald-500'
+                    ? 'bg-emerald-500/20 text-emerald-400'
                     : isSelected
-                      ? 'bg-slate-800 text-amber-300'
-                      : 'bg-slate-100 text-slate-600'
+                      ? 'bg-[#172E4D] text-amber-300'
+                      : 'bg-[var(--aero-surface-subtle)] text-[var(--aero-text-secondary)]'
                 }`}
               >
                 {doneCount}/{totalCount}
@@ -1397,45 +2322,48 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
         ref={stageContainerRef}
         className={
           isFullscreen
-            ? 'fixed inset-0 z-50 bg-[#0B1628] h-[100dvh] w-screen select-none'
-            : 'relative rounded-2xl overflow-hidden border border-slate-800 bg-[#0B1628] repair-stage-box select-none'
+            ? 'fixed inset-0 z-50 bg-[#06101E] h-[100dvh] w-screen select-none'
+            : 'relative rounded-[var(--aero-radius-xl)] overflow-hidden border border-[#1E3352] bg-[#06101E] repair-stage-box select-none shadow-[var(--aero-shadow-lg)]'
         }
       >
         {/* Isolated WebGL Canvas Container */}
-        <div ref={canvasMountRef} className="w-full h-full touch-none cursor-grab active:cursor-grabbing" />
+        <div
+          ref={canvasMountRef}
+          className="w-full h-full touch-none cursor-grab active:cursor-grabbing"
+        />
 
         {contextLost && (
-          <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center text-white p-6 text-center z-30">
+          <div className="absolute inset-0 bg-[#06101E]/95 flex flex-col items-center justify-center text-white p-6 text-center z-30">
             <AlertTriangle className="w-8 h-8 text-amber-400 mb-2" />
-            <div className="font-semibold">WebGL Context Interrupted</div>
+            <div className="font-display font-semibold">WebGL Context Interrupted</div>
             <p className="text-xs text-slate-300 mt-1">
               Click Reset Bay to reinitialize the 3D hangar hardware context.
             </p>
             <button
               type="button"
               onClick={handleResetBay}
-              className="mt-3 px-4 py-2 rounded-lg bg-sky-600 text-xs font-semibold cursor-pointer"
+              className="mt-3 px-4 py-2 rounded-[var(--aero-radius-md)] bg-[#0284C7] text-xs font-semibold cursor-pointer"
             >
               Reset Bay
             </button>
           </div>
         )}
 
-        {/* Unified Top HUD Stack (Flex column prevents toast/card from ever overlapping buttons) */}
+        {/* Unified Top HUD Stack (Solid dark telemetry chips, zero backdrop-filter over WebGL) */}
         <div className="absolute top-2.5 left-2.5 right-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
           {controlsOpen ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-slate-950/92 border border-slate-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white">
-                  <span className="font-semibold text-sky-300">
+                <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-[#06101E]/95 border border-[#1E3352] rounded-[var(--aero-radius-lg)] px-3 py-1.5 text-xs text-white">
+                  <span className="font-display font-semibold text-sky-300">
                     Bay 04 · {activeEngine.name}
                   </span>
                   {isFullscreen && (
                     <select
                       aria-label="Select engine type"
                       value={activeEngineType}
-                      onChange={(e) => setActiveEngineType(e.target.value as RepairEngineType)}
-                      className="bg-slate-900 border border-slate-700 rounded-md px-1.5 py-0.5 text-[11px] text-slate-200 cursor-pointer"
+                      onChange={(e) => handleSelectEngineType(e.target.value as RepairEngineType)}
+                      className="bg-[#0F2138] border border-[#1E3352] rounded-md px-1.5 py-0.5 text-[11px] text-slate-200 cursor-pointer"
                     >
                       {REPAIR_ENGINES.map((eng) => (
                         <option key={eng.id} value={eng.id}>
@@ -1444,19 +2372,29 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                       ))}
                     </select>
                   )}
-                  <span className="text-slate-500">|</span>
-                  <span className="font-mono-num">
+                  <span className="text-slate-600">|</span>
+                  <span className="font-mono tabular-nums">
                     <strong className={allRepaired ? 'text-emerald-400' : 'text-amber-300'}>
                       {repairedIds.length}/{activeDefects.length}
                     </strong>
                   </span>
-                  <span className="text-slate-500 hidden sm:inline">|</span>
+                  <span className="text-slate-600 hidden sm:inline">|</span>
                   <span className="hidden sm:inline">
                     In Hand:{' '}
                     <strong className={heldToolSpec ? 'text-sky-300' : 'text-emerald-400'}>
                       {heldToolSpec ? heldToolSpec.shortName : 'Empty (FOD Safe)'}
                     </strong>
                   </span>
+                  {activeSession && partnerName && (
+                    <>
+                      <span className="text-slate-600 hidden md:inline">|</span>
+                      <span className="text-[11px] text-amber-300 font-medium">
+                        Partner: {partnerName.split(' ')[0]} ·{' '}
+                        {partnerToolSpec ? partnerToolSpec.shortName : 'Empty'}
+                        {partnerAction ? ` · ${partnerAction}` : ''}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <div className="pointer-events-auto flex items-center gap-1.5">
@@ -1464,10 +2402,10 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     type="button"
                     onClick={() => setShowProcessFlow((p) => !p)}
                     title="Show 3D engine operating process"
-                    className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--aero-radius-lg)] border text-xs font-medium cursor-pointer ${
                       showProcessFlow
                         ? 'bg-orange-500/20 border-orange-400 text-orange-300'
-                        : 'bg-slate-950/92 border-slate-700/80 text-slate-200 hover:text-white'
+                        : 'bg-[#06101E]/95 border-[#1E3352] text-slate-200 hover:text-white'
                     }`}
                   >
                     <Flame className="w-3.5 h-3.5" />
@@ -1478,14 +2416,22 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowDefectMarkers((m) => !m)}
-                    title={showDefectMarkers ? 'Hide 3D defect beacon rings' : 'Show 3D defect beacon rings'}
-                    className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                    title={
                       showDefectMarkers
-                        ? 'bg-slate-950/92 border-slate-700/80 text-amber-300 hover:text-white'
-                        : 'bg-slate-900/90 border-slate-700 text-slate-400 hover:text-white'
+                        ? 'Hide 3D defect beacon rings'
+                        : 'Show 3D defect beacon rings'
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--aero-radius-lg)] border text-xs font-medium cursor-pointer ${
+                      showDefectMarkers
+                        ? 'bg-[#06101E]/95 border-[#1E3352] text-amber-300 hover:text-white'
+                        : 'bg-[#0B192C]/95 border-[#1E3352] text-slate-400 hover:text-white'
                     }`}
                   >
-                    {showDefectMarkers ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    {showDefectMarkers ? (
+                      <Eye className="w-3.5 h-3.5" />
+                    ) : (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    )}
                     <span className="hidden md:inline">
                       {showDefectMarkers ? 'Markers On' : 'Markers Off'}
                     </span>
@@ -1494,11 +2440,20 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     type="button"
                     onClick={() => {
                       const next = !isFullscreen;
+                      aeroAudio.playAviationSound('fullscreenToggle');
                       setIsFullscreen(next);
                       if (next) {
-                        const el = stageContainerRef.current as (HTMLDivElement & { requestFullscreen?: () => Promise<void> }) | null;
+                        const el = stageContainerRef.current as
+                          | (HTMLDivElement & { requestFullscreen?: () => Promise<void> })
+                          | null;
                         el?.requestFullscreen?.().catch(() => {});
-                        (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape')?.catch(() => {});
+                        (
+                          screen.orientation as unknown as {
+                            lock?: (o: string) => Promise<void>;
+                          }
+                        )
+                          ?.lock?.('landscape')
+                          ?.catch(() => {});
                       } else {
                         if (document.fullscreenElement) {
                           document.exitFullscreen?.().catch(() => {});
@@ -1508,23 +2463,40 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                       window.setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
                     }}
                     title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen / Horizontal Mode'}
-                    className="p-1.5 sm:p-2 rounded-xl bg-slate-950/92 border border-slate-700/80 text-slate-200 hover:text-white cursor-pointer"
+                    className="p-1.5 sm:p-2 rounded-[var(--aero-radius-lg)] bg-[#06101E]/95 border border-[#1E3352] text-slate-200 hover:text-white cursor-pointer"
                   >
-                    {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                    {isFullscreen ? (
+                      <Minimize2 className="w-4 h-4" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4" />
+                    )}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSoundEnabled((s) => !s)}
-                    title={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
-                    className="p-1.5 sm:p-2 rounded-xl bg-slate-950/92 border border-slate-700/80 text-slate-200 hover:text-white cursor-pointer"
+                    onClick={() => {
+                      const prefs = aeroAudio.getPreferences();
+                      const currentlyActive = !prefs.muted && prefs.sfxEnabled;
+                      if (currentlyActive) {
+                        aeroAudio.updatePreferences({ sfxEnabled: false });
+                      } else {
+                        aeroAudio.updatePreferences({ muted: false, sfxEnabled: true });
+                        aeroAudio.playUiSound('click');
+                      }
+                    }}
+                    title={soundEnabled ? 'Mute sound effects (syncs with Sound System)' : 'Enable sound effects (syncs with Sound System)'}
+                    className="p-1.5 sm:p-2 rounded-[var(--aero-radius-lg)] bg-[#06101E]/95 border border-[#1E3352] text-slate-200 hover:text-white cursor-pointer"
                   >
-                    {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                    {soundEnabled ? (
+                      <Volume2 className="w-4 h-4" />
+                    ) : (
+                      <VolumeX className="w-4 h-4" />
+                    )}
                   </button>
                   <button
                     type="button"
                     onClick={handleResetBay}
                     title="Reset Bay"
-                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl bg-slate-950/92 border border-slate-700/80 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--aero-radius-lg)] bg-[#06101E]/95 border border-[#1E3352] text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Reset</span>
@@ -1533,7 +2505,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     type="button"
                     onClick={() => setControlsOpen(false)}
                     title="Hide UI overlays for full 3D perspective (H)"
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-950/92 border border-slate-700/80 text-xs font-medium text-sky-300 hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--aero-radius-lg)] bg-[#06101E]/95 border border-[#1E3352] text-xs font-medium text-sky-300 hover:text-white cursor-pointer"
                   >
                     <EyeOff className="w-3.5 h-3.5" />
                     <span>Hide</span>
@@ -1544,21 +2516,21 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
               {/* Status Toast (normal flow below top bar, never overlaps buttons) */}
               {!showProcessFlow && (
                 <div className="flex justify-center">
-                  <div className="max-w-2xl px-3 py-1 rounded-lg bg-slate-950/88 border border-slate-700/70 text-[11px] text-slate-200 text-center">
+                  <div className="max-w-2xl px-3 py-1 rounded-[var(--aero-radius-md)] bg-[#06101E]/92 border border-[#1E3352] text-[11px] text-slate-200 text-center">
                     {statusMessage}
                   </div>
                 </div>
               )}
 
               {/* Live 3D Engine Operating Process Inspector */}
-              {showProcessFlow && (
-                <div className="pointer-events-auto self-end w-full sm:w-[400px] bg-slate-950/92 border border-slate-700/85 rounded-2xl p-3 text-white space-y-2 shadow-xl">
+              <AeroReveal show={showProcessFlow} yOffset={-6} className="self-end w-full sm:w-[400px]">
+                <div className="pointer-events-auto w-full bg-[#06101E]/96 border border-[#1E3352] rounded-[var(--aero-radius-xl)] p-3.5 text-white space-y-2.5 shadow-xl">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-orange-400">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
                         Live Engine Process · {activeEngine.categoryLabel}
                       </div>
-                      <div className="text-xs font-semibold text-white truncate">
+                      <div className="font-display text-xs font-semibold text-white truncate">
                         {activeProcess.cycleName}
                       </div>
                     </div>
@@ -1566,9 +2538,13 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                       type="button"
                       onClick={() => setProcessAutoCycle((a) => !a)}
                       title={processAutoCycle ? 'Pause stage cycle' : 'Auto-cycle stages'}
-                      className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-medium text-slate-200 hover:text-white inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="px-2 py-1 rounded-[var(--aero-radius-md)] bg-[#172E4D] border border-[#2C4870] text-[10px] font-medium text-slate-200 hover:text-white inline-flex items-center gap-1 cursor-pointer shrink-0"
                     >
-                      {processAutoCycle ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                      {processAutoCycle ? (
+                        <Pause className="w-3 h-3" />
+                      ) : (
+                        <Play className="w-3 h-3" />
+                      )}
                       {processAutoCycle ? 'Cycling' : 'Paused'}
                     </button>
                   </div>
@@ -1584,10 +2560,10 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                             setProcessAutoCycle(false);
                             setProcessStageIndex(idx);
                           }}
-                          className={`px-2 py-1.5 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer truncate ${
+                          className={`px-2 py-1.5 rounded-[var(--aero-radius-md)] text-[10px] font-semibold border aero-transition cursor-pointer truncate ${
                             active
-                              ? 'bg-slate-800 border-sky-400 text-white'
-                              : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-slate-200'
+                              ? 'bg-[#172E4D] border-cyan-400 text-white'
+                              : 'bg-[#0B192C] border-[#1E3352] text-slate-400 hover:text-slate-200'
                           }`}
                         >
                           Step {st.step}
@@ -1596,19 +2572,25 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     })}
                   </div>
 
-                  <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
+                  <motion.div
+                    key={processStageIndex}
+                    initial={prefersReducedMotion ? false : { opacity: 0, y: 3 }}
+                    animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: AERO_MOTION.easings.settle }}
+                    className="p-2.5 rounded-[var(--aero-radius-lg)] bg-[#0B192C] border border-[#1E3352] space-y-1"
+                  >
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="font-semibold text-sky-300">
                         {activeProcess.stages[processStageIndex].label}
                       </span>
-                      <span className="font-mono-num text-[10px] text-amber-300">
+                      <span className="font-mono tabular-nums text-[10px] text-amber-300">
                         {activeProcess.stages[processStageIndex].metrics}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300 leading-relaxed">
                       {activeProcess.stages[processStageIndex].explanation}
                     </p>
-                  </div>
+                  </motion.div>
 
                   <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
                     <span className="inline-flex items-center gap-1">
@@ -1630,7 +2612,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     )}
                   </div>
                 </div>
-              )}
+              </AeroReveal>
             </>
           ) : (
             /* Ultra-minimal corner pill in Full Perspective mode */
@@ -1639,10 +2621,10 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                 type="button"
                 onClick={() => setShowProcessFlow((p) => !p)}
                 title="Toggle 3D engine airflow process"
-                className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                className={`pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--aero-radius-lg)] border text-xs font-medium cursor-pointer ${
                   showProcessFlow
                     ? 'bg-orange-500/25 border-orange-400 text-orange-200'
-                    : 'bg-slate-950/75 border-slate-700/80 text-slate-200 hover:text-white'
+                    : 'bg-[#06101E]/85 border-[#1E3352] text-slate-200 hover:text-white'
                 }`}
               >
                 <Flame className="w-3.5 h-3.5" />
@@ -1654,9 +2636,17 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                   const next = !isFullscreen;
                   setIsFullscreen(next);
                   if (next) {
-                    const el = stageContainerRef.current as (HTMLDivElement & { requestFullscreen?: () => Promise<void> }) | null;
+                    const el = stageContainerRef.current as
+                      | (HTMLDivElement & { requestFullscreen?: () => Promise<void> })
+                      | null;
                     el?.requestFullscreen?.().catch(() => {});
-                    (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape')?.catch(() => {});
+                    (
+                      screen.orientation as unknown as {
+                        lock?: (o: string) => Promise<void>;
+                      }
+                    )
+                      ?.lock?.('landscape')
+                      ?.catch(() => {});
                   } else {
                     if (document.fullscreenElement) {
                       document.exitFullscreen?.().catch(() => {});
@@ -1666,15 +2656,19 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                   window.setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
                 }}
                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen / Horizontal Mode'}
-                className="pointer-events-auto p-1.5 rounded-xl bg-slate-950/75 border border-slate-700/80 text-slate-200 hover:text-white cursor-pointer"
+                className="pointer-events-auto p-1.5 rounded-[var(--aero-radius-lg)] bg-[#06101E]/85 border border-[#1E3352] text-slate-200 hover:text-white cursor-pointer"
               >
-                {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize2 className="w-4 h-4" />
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => setControlsOpen(true)}
                 title="Show Tools, Defects & Controls (H)"
-                className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/85 border border-sky-500/60 text-xs font-semibold text-sky-300 hover:text-white shadow-lg cursor-pointer"
+                className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--aero-radius-lg)] bg-[#06101E]/92 border border-[#0284C7] text-xs font-semibold text-sky-300 hover:text-white shadow-lg cursor-pointer"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
                 Show UI
@@ -1690,7 +2684,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
               <button
                 type="button"
                 onClick={triggerRepairAction}
-                className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shadow-lg cursor-pointer inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-[var(--aero-radius-lg)] bg-[#0EA5E9] hover:bg-sky-400 text-slate-950 text-xs font-semibold shadow-lg cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Hammer className="w-3.5 h-3.5" />
                 {isRepairing ? liveTelemetryLabel : 'Repair Nearby Defect (F)'}
@@ -1700,7 +2694,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
               <button
                 type="button"
                 onClick={() => walkToTrolleyAndHandleTool('return-only')}
-                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold shadow-lg cursor-pointer inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 rounded-[var(--aero-radius-lg)] bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold shadow-lg cursor-pointer inline-flex items-center gap-1.5"
               >
                 <PackageCheck className="w-3.5 h-3.5" />
                 Return {heldToolSpec?.shortName} (E)
@@ -1734,7 +2728,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                   onPointerUp={() => keysPressedRef.current.delete(btn.keyName)}
                   onPointerLeave={() => keysPressedRef.current.delete(btn.keyName)}
                   onPointerCancel={() => keysPressedRef.current.delete(btn.keyName)}
-                  className="w-7 h-7 rounded-lg bg-slate-950/88 border border-slate-700 text-slate-200 active:bg-sky-600 active:text-white flex items-center justify-center touch-none cursor-pointer"
+                  className="w-7 h-7 rounded-[var(--aero-radius-md)] bg-[#06101E]/92 border border-[#1E3352] text-slate-200 active:bg-[#0284C7] active:text-white flex items-center justify-center touch-none cursor-pointer"
                 >
                   {btn.icon}
                 </button>
@@ -1752,8 +2746,19 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
         )}
 
         {/* Collapsible Bottom Technician Control Dock */}
-        {controlsOpen && (
-          <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3 sm:left-3 sm:right-3 z-10 bg-slate-950/94 border border-slate-700/85 rounded-2xl p-2.5 sm:p-3.5 text-white space-y-2 sm:space-y-3">
+        <AnimatePresence initial={false}>
+          {controlsOpen && (
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.08 }
+                  : { duration: 0.18, ease: AERO_MOTION.easings.settle }
+              }
+              className="absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-3 sm:left-3 sm:right-3 z-10 bg-[#06101E]/95 border border-[#1E3352] rounded-[var(--aero-radius-xl)] p-2.5 sm:p-3.5 text-white space-y-2 sm:space-y-3"
+            >
             {/* Row 1: Defect Navigation + Active Task & Repair Action */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
               {/* 7 Defect Quick-Walk Buttons */}
@@ -1764,6 +2769,8 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                 </span>
                 {activeDefects.map((def) => {
                   const done = repairedIds.includes(def.id);
+                  const identified = identifiedDefectIds.includes(def.id);
+                  const partnerHere = partnerDefectId === def.id && !done;
                   const selected = selectedDefectId === def.id;
                   const nearby = nearDefectId === def.id;
                   return (
@@ -1771,16 +2778,25 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                       key={def.id}
                       type="button"
                       onClick={() => walkToDefect(def, false)}
-                      className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
+                      className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-[var(--aero-radius-md)] text-[11px] font-medium border aero-transition cursor-pointer inline-flex items-center gap-1.5 shrink-0 ${
                         done
-                          ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
+                          ? 'bg-emerald-950/75 border-emerald-500/50 text-emerald-300'
                           : selected
-                            ? 'bg-sky-600 border-sky-400 text-white'
-                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-sky-500'
+                            ? 'bg-[#0284C7] border-cyan-400 text-white'
+                            : partnerHere
+                              ? 'bg-amber-950/75 border-amber-400/70 text-amber-200'
+                              : 'bg-[#0B192C] border-[#1E3352] text-slate-300 hover:border-[#0EA5E9]'
                       }`}
                     >
-                      {done && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
-                      <span>{def.code}</span>
+                      {done ? (
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                      ) : identified ? (
+                        <Eye className="w-3 h-3 text-sky-300" />
+                      ) : null}
+                      <span className="font-mono tabular-nums">{def.code}</span>
+                      {partnerHere && (
+                        <span className="text-[10px] text-amber-300 font-semibold">· Partner</span>
+                      )}
                       {nearby && !done && (
                         <span className="text-[10px] text-amber-300 font-semibold">· At Spot</span>
                       )}
@@ -1796,7 +2812,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     type="button"
                     disabled={workOrderSigned}
                     onClick={handleSignOffWorkOrder}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-[var(--aero-radius-lg)] text-xs font-semibold cursor-pointer ${
                       workOrderSigned
                         ? 'bg-emerald-700 text-white cursor-default'
                         : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
@@ -1805,13 +2821,17 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     <ClipboardCheck className="w-4 h-4" />
                     {workOrderSigned
                       ? `Work Order Signed (${submittedScore}%)`
-                      : 'Sign Off Work Order (+XP)'}
+                      : priorClaimedScore !== null && priorClaimedScore >= 100
+                        ? 'Practice Complete (100% Claimed · +0 XP)'
+                        : priorClaimedScore !== null
+                          ? `Log Practice / Beat ${priorClaimedScore}%`
+                          : 'Sign Off Work Order (+XP)'}
                   </button>
                 ) : allRepaired && heldToolId ? (
                   <button
                     type="button"
                     onClick={() => walkToTrolleyAndHandleTool('return-only')}
-                    className="inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer"
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-[var(--aero-radius-lg)] text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer"
                   >
                     <PackageCheck className="w-4 h-4" />
                     Return {heldToolSpec?.shortName} (FOD)
@@ -1821,14 +2841,14 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                     type="button"
                     disabled={activeIsRepaired}
                     onClick={triggerRepairAction}
-                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-[var(--aero-radius-lg)] text-xs font-semibold aero-transition cursor-pointer ${
                       activeIsRepaired
-                        ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-600/50 cursor-default'
+                        ? 'bg-emerald-950/75 text-emerald-300 border border-emerald-600/50 cursor-default'
                         : toolMatchesActive
                           ? isRepairing
                             ? 'bg-amber-400 text-slate-950'
-                            : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
-                          : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40'
+                            : 'bg-[#0EA5E9] hover:bg-sky-400 text-slate-950'
+                          : 'bg-[#172E4D] hover:bg-[#1E3A5F] text-amber-300 border border-amber-500/40'
                     }`}
                   >
                     <Hammer className="w-3.5 h-3.5" />
@@ -1845,7 +2865,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setControlsOpen(false)}
-                  className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-medium text-sky-300 cursor-pointer shrink-0"
+                  className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--aero-radius-lg)] bg-[#0B192C] border border-[#1E3352] text-[11px] font-medium text-sky-300 cursor-pointer shrink-0"
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                   Hide
@@ -1854,20 +2874,22 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
             </div>
 
             {/* Active Defect Detail & Progress Bar */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3 items-center pt-1.5 sm:pt-2 border-t border-slate-800">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 sm:gap-3 items-center pt-1.5 sm:pt-2 border-t border-[#1E3352]">
               <div className="lg:col-span-5 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-amber-300">{activeDefect.code}</span>
+                  <span className="font-mono tabular-nums font-semibold text-amber-300">
+                    {activeDefect.code}
+                  </span>
                   <span className="font-semibold text-white truncate">{activeDefect.title}</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                   {activeIsRepaired ? activeDefect.repairedSummary : activeDefect.faultSummary}
                 </div>
                 {isRepairing && (
-                  <div className="mt-1.5 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="mt-1.5 h-1.5 rounded-full bg-[#172E4D] overflow-hidden">
                     <div
-                      className="h-full bg-amber-400 transition-all duration-75"
-                      style={{ width: `${Math.round(repairProgress * 100)}%` }}
+                      className="h-full w-full origin-left bg-amber-400 transition-transform duration-75"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, repairProgress))})` }}
                     />
                   </div>
                 )}
@@ -1881,6 +2903,7 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                 </span>
                 {REPAIR_TOOLS.map((tool) => {
                   const inHand = heldToolId === tool.id;
+                  const partnerHolding = partnerToolId === tool.id;
                   const isReqForActive =
                     !activeIsRepaired && activeDefect.requiredToolId === tool.id;
                   return (
@@ -1889,15 +2912,21 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                       type="button"
                       onClick={() => walkToTrolleyAndHandleTool(tool.id)}
                       title={tool.usage}
-                      className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer shrink-0 ${
+                      className={`px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-[var(--aero-radius-md)] text-[11px] font-medium border aero-transition cursor-pointer shrink-0 ${
                         inHand
-                          ? 'bg-sky-600 border-sky-300 text-white'
-                          : isReqForActive
-                            ? 'bg-amber-950/60 border-amber-400 text-amber-200 hover:bg-amber-900/60'
-                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                          ? 'bg-[#0284C7] border-cyan-300 text-white'
+                          : partnerHolding
+                            ? 'bg-teal-950/75 border-teal-400/70 text-teal-200'
+                            : isReqForActive
+                              ? 'bg-amber-950/65 border-amber-400 text-amber-200 hover:bg-amber-900/65'
+                              : 'bg-[#0B192C] border-[#1E3352] text-slate-300 hover:border-slate-500'
                       }`}
                     >
-                      {inHand ? `Return ${tool.shortName}` : tool.shortName}
+                      {inHand
+                        ? `Return ${tool.shortName}`
+                        : partnerHolding
+                          ? `${tool.shortName} (Partner)`
+                          : tool.shortName}
                     </button>
                   );
                 })}
@@ -1913,10 +2942,11 @@ export const RepairBayView: React.FC<RepairBayViewProps> = ({
                 <strong className="text-slate-200">H</strong> Hide UI ·{' '}
                 <strong className="text-slate-200">Drag</strong> Orbit Camera
               </span>
-              <span>Spec Target: {activeDefect.targetSpec}</span>
+              <span className="font-mono tabular-nums">Spec Target: {activeDefect.targetSpec}</span>
             </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );

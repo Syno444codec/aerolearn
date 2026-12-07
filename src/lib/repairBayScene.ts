@@ -2082,11 +2082,12 @@ export interface MechanicRig {
   head: THREE.Group;
 }
 
-export function buildMechanicCharacter(): MechanicRig {
+export function buildMechanicCharacter(variant: 'primary' | 'partner' = 'primary'): MechanicRig {
   const root = new THREE.Group();
+  const isPartner = variant === 'partner';
 
   const coverallMat = new THREE.MeshStandardMaterial({
-    color: 0x1b2638,
+    color: isPartner ? 0x134e4a : 0x1b2638,
     roughness: 0.86,
     metalness: 0.04,
   });
@@ -2096,12 +2097,14 @@ export function buildMechanicCharacter(): MechanicRig {
     metalness: 0.08,
   });
   const reflectiveMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1,
+    color: isPartner ? 0xfbbf24 : 0xcbd5e1,
+    emissive: isPartner ? 0x78350f : 0x000000,
+    emissiveIntensity: isPartner ? 0.25 : 0,
     roughness: 0.28,
     metalness: 0.45,
   });
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xc99674,
+    color: isPartner ? 0xb57f5c : 0xc99674,
     roughness: 0.72,
     metalness: 0.02,
   });
@@ -2116,7 +2119,7 @@ export function buildMechanicCharacter(): MechanicRig {
     metalness: 0.08,
   });
   const capMat = new THREE.MeshStandardMaterial({
-    color: 0x263244,
+    color: isPartner ? 0xb45309 : 0x263244,
     roughness: 0.55,
     metalness: 0.12,
   });

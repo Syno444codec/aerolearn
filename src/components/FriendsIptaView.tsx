@@ -8,27 +8,50 @@ import {
   Search,
   Send,
   Trophy,
-  UserCheck,
   UserMinus,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react';
-import { LECTURER_CONTACTS, MALAYSIAN_IPTA_UNIVERSITIES } from '../data/curriculum';
+import { MALAYSIAN_IPTA_UNIVERSITIES } from '../data/curriculum';
+import { motion, useReducedMotion } from 'motion/react';
+import { AERO_MOTION } from '../design-system/tokens';
+import { aeroAudio } from '../lib/audio';
 import {
   DirectMessage,
   FriendConnection,
   LeaderboardEntry,
-  LecturerContact,
   UserProfile,
 } from '../types/aerolearn';
+import {
+  AeroButton,
+  AeroEmptyState,
+  AeroIconButton,
+  AeroInput,
+  AeroMetadataLine,
+  AeroModal,
+  AeroPageHeader,
+  AeroPanel,
+  AeroSectionHeader,
+  AeroSelect,
+  AeroStatusBadge,
+  AeroTabs,
+  AeroTextarea,
+} from './ui';
+
+interface CampusChatContact {
+  uid: string;
+  fullName: string;
+  title: string;
+  university: string;
+  specialty: string;
+}
 
 interface FriendsIptaViewProps {
   profile: UserProfile;
   peers: LeaderboardEntry[];
   connections: FriendConnection[];
   messages: DirectMessage[];
-  initialTab?: 'same-ipta' | 'all-ipta' | 'friends' | 'requests' | 'lecturer';
+  initialTab?: 'same-ipta' | 'all-ipta' | 'friends' | 'requests' | 'chat';
   onSendRequest: (peer: LeaderboardEntry, studyNote: string) => Promise<void>;
   onRespondRequest: (connectionId: string, decision: 'accepted' | 'declined') => Promise<void>;
   onUpdateStudyNote: (connectionId: string, note: string) => Promise<void>;
@@ -50,7 +73,7 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
   onSendDirectMessage,
   onOpenSettings,
 }) => {
-  const [tab, setTab] = useState<'same-ipta' | 'all-ipta' | 'friends' | 'requests' | 'lecturer'>(
+  const [tab, setTab] = useState<'same-ipta' | 'all-ipta' | 'friends' | 'requests' | 'chat'>(
     initialTab
   );
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,18 +85,9 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteText, setEditingNoteText] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
-  // Lecturer / Direct Texting State
-  const sortedLecturers = useMemo(() => {
-    const myCode = profile.university.split('—')[0].trim().toLowerCase();
-    return [...LECTURER_CONTACTS].sort((a, b) => {
-      const aMatch = a.university.toLowerCase().includes(myCode) ? 0 : 1;
-      const bMatch = b.university.toLowerCase().includes(myCode) ? 0 : 1;
-      return aMatch - bMatch;
-    });
-  }, [profile.university]);
-
-  const [selectedContact, setSelectedContact] = useState<LecturerContact>(sortedLecturers[0]);
+  const [selectedContact, setSelectedContact] = useState<CampusChatContact | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
 
@@ -148,9 +162,9 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
     });
   }, [tab, sameIptaPeers, otherPeers, selectedIptaFilter, searchQuery]);
 
-  // Also show connected friends in Lecturer/Direct chat selector if user wants to text them, or keep lecturers first
-  const chatRecipients = useMemo(() => {
-    const friendContacts: LecturerContact[] = acceptedConnections.map((c) => {
+  // Connected Campus Friends for Direct Campus Chat
+  const chatRecipients = useMemo<CampusChatContact[]>(() => {
+    return acceptedConnections.map((c) => {
       const isReq = c.requesterId === profile.uid;
       return {
         uid: isReq ? c.recipientId : c.requesterId,
@@ -160,14 +174,21 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
         specialty: isReq ? c.recipientCourse : c.requesterCourse,
       };
     });
-    return [...sortedLecturers, ...friendContacts];
-  }, [sortedLecturers, acceptedConnections, profile.uid]);
+  }, [acceptedConnections, profile.uid]);
+
+  const activeContact = useMemo(() => {
+    if (selectedContact && chatRecipients.some((c) => c.uid === selectedContact.uid)) {
+      return selectedContact;
+    }
+    return chatRecipients[0] ?? null;
+  }, [selectedContact, chatRecipients]);
 
   const activeThreadMessages = useMemo(() => {
+    if (!activeContact) return [];
     return messages
-      .filter((m) => m.participants.includes(selectedContact.uid))
+      .filter((m) => m.participants.includes(activeContact.uid))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  }, [messages, selectedContact.uid]);
+  }, [messages, activeContact]);
 
   const handleConfirmInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,12 +205,13 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
   const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = chatInput.trim();
-    if (!trimmed) return;
+    if (!trimmed || !activeContact) return;
+    aeroAudio.playUiSound('confirm');
     setSendingMsg(true);
     setChatInput('');
     try {
       await onSendDirectMessage(
-        { uid: selectedContact.uid, fullName: selectedContact.fullName },
+        { uid: activeContact.uid, fullName: activeContact.fullName },
         trimmed.slice(0, 600)
       );
     } finally {
@@ -201,14 +223,14 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
     const conn = connectionByPeerUid.get(peer.uid);
     if (!conn) {
       return (
-        <button
-          type="button"
+        <AeroButton
+          variant="navy"
+          size="sm"
           onClick={() => setInviteTarget(peer)}
-          className="px-3 py-1.5 rounded-lg bg-[#0B192C] text-white text-xs font-medium hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+          leftIcon={<UserPlus className="w-3.5 h-3.5" />}
         >
-          <UserPlus className="w-3.5 h-3.5" />
           Connect
-        </button>
+        </AeroButton>
       );
     }
 
@@ -224,9 +246,9 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
               university: peer.university || 'Malaysian IPTA',
               specialty: peer.course,
             });
-            setTab('lecturer');
+            setTab('chat');
           }}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--aero-success-text)] bg-[var(--aero-success-soft)] border border-[var(--aero-success-border)] px-3 py-1.5 rounded-[var(--aero-radius-md)] hover:opacity-90 cursor-pointer"
         >
           <MessageCircle className="w-3.5 h-3.5" />
           Text
@@ -248,12 +270,13 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                 setBusyId(null);
               }
             }}
-            className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-700 inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-[var(--aero-radius-md)] bg-[var(--aero-success-solid)] text-[var(--aero-success-contrast)] text-xs font-medium hover:opacity-90 inline-flex items-center gap-1 cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" /> Accept
           </button>
-          <button
-            type="button"
+          <AeroButton
+            variant="secondary"
+            size="sm"
             disabled={busyId === conn.id}
             onClick={async () => {
               setBusyId(conn.id);
@@ -263,10 +286,9 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                 setBusyId(null);
               }
             }}
-            className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 text-xs hover:bg-slate-100 cursor-pointer"
           >
             Decline
-          </button>
+          </AeroButton>
         </div>
       );
     }
@@ -276,7 +298,7 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
         <button
           type="button"
           onClick={() => onRemoveConnection(conn.id)}
-          className="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100 cursor-pointer"
+          className="px-2.5 py-1.5 rounded-[var(--aero-radius-md)] border border-[var(--aero-warning-border)] bg-[var(--aero-warning-soft)] text-[var(--aero-warning-text)] text-xs font-medium hover:opacity-90 cursor-pointer"
         >
           Sent
         </button>
@@ -284,67 +306,71 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
     }
 
     return (
-      <button
-        type="button"
+      <AeroButton
+        variant="secondary"
+        size="sm"
         onClick={async () => {
           await onRemoveConnection(conn.id);
           setInviteTarget(peer);
         }}
-        className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-medium hover:bg-slate-50 cursor-pointer"
       >
         Reconnect
-      </button>
+      </AeroButton>
     );
   };
 
   return (
     <div className="space-y-5">
-      {/* Compact Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            IPTA &amp; Politeknik Friends &amp; Lecturer Chat
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {profile.university.split('—')[0].trim()} · {profile.course}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:border-sky-400 inline-flex items-center gap-2 w-fit cursor-pointer"
-        >
-          <Building2 className="w-4 h-4 text-sky-600" />
-          Switch Campus
-        </button>
-      </div>
+      <AeroPageHeader
+        theme="community"
+        eyebrow="Campus Network"
+        title="IPTA & Politeknik Friends & Campus Chat"
+        description={`${profile.university.split('—')[0].trim()} · ${profile.course}`}
+        actions={
+          <AeroButton
+            variant="secondary"
+            size="sm"
+            onClick={onOpenSettings}
+            leftIcon={<Building2 className="w-4 h-4 text-[var(--aero-secondary)]" />}
+          >
+            Campus &amp; Privacy Settings
+          </AeroButton>
+        }
+      />
 
       {/* Campus Summary Strip */}
-      <div className="bg-[#0B192C] text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 border border-slate-800">
+      <div
+        className="rounded-[var(--aero-radius-xl)] bg-gradient-to-r from-[#171929] via-[#1C2036] to-[#13222A] border border-indigo-400/35 p-4 text-white aero-blueprint-grid flex flex-wrap items-center justify-between gap-4 shadow-[var(--aero-shadow-sm)]"
+      >
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-[var(--aero-radius-md)] bg-[#0284C7]/20 border border-[#0284C7]/35 text-sky-300 flex items-center justify-center shrink-0">
             <GraduationCap className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-sm font-semibold">{profile.university}</div>
-            <div className="text-[11px] text-slate-300">Matric {profile.studentId}</div>
+            <div className="font-display text-sm font-semibold text-white">
+              {profile.university}
+            </div>
+            <div className="text-[11px] font-mono tabular-nums text-slate-300">
+              Matric {profile.studentId}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-5 text-xs">
+        <div className="flex items-center gap-6 text-xs">
           <div>
-            <span className="font-mono-num font-semibold text-base">{sameIptaPeers.length}</span>{' '}
+            <span className="font-mono tabular-nums font-semibold text-base text-white">
+              {sameIptaPeers.length}
+            </span>{' '}
             <span className="text-slate-300">Campus Peers</span>
           </div>
           <div>
-            <span className="font-mono-num font-semibold text-base text-emerald-300">
+            <span className="font-mono tabular-nums font-semibold text-base text-emerald-300">
               {acceptedConnections.length}
             </span>{' '}
             <span className="text-slate-300">Friends</span>
           </div>
           <div>
-            <span className="font-mono-num font-semibold text-base text-amber-300">
+            <span className="font-mono tabular-nums font-semibold text-base text-amber-300">
               {incomingRequests.length}
             </span>{' '}
             <span className="text-slate-300">Requests</span>
@@ -352,64 +378,37 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
         </div>
       </div>
 
-      {/* Sub-Navigation Tabs */}
+      {/* Sub-Navigation Tabs & Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
-          <button
-            type="button"
-            onClick={() => setTab('same-ipta')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-              tab === 'same-ipta' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            My Campus ({sameIptaPeers.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('all-ipta')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-              tab === 'all-ipta' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            All Campuses ({otherPeers.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('friends')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-              tab === 'friends' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            Friends ({acceptedConnections.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('requests')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
-              tab === 'requests' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            Requests ({incomingRequests.length + outgoingRequests.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('lecturer')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 cursor-pointer ${
-              tab === 'lecturer' ? 'bg-[#0B192C] text-white shadow-sm' : 'text-slate-700'
-            }`}
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            Text Lecturer
-          </button>
-        </div>
+        <AeroTabs
+          ariaLabel="Campus community tabs"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: 'same-ipta', label: 'My Campus', count: sameIptaPeers.length },
+            { id: 'all-ipta', label: 'All Campuses', count: otherPeers.length },
+            { id: 'friends', label: 'Friends', count: acceptedConnections.length },
+            {
+              id: 'requests',
+              label: 'Requests',
+              count: incomingRequests.length + outgoingRequests.length,
+            },
+            {
+              id: 'chat',
+              label: 'Campus Chat',
+              icon: <MessageCircle className="w-3.5 h-3.5" />,
+            },
+          ]}
+        />
 
         {(tab === 'same-ipta' || tab === 'all-ipta') && (
           <div className="flex flex-wrap items-center gap-2">
             {tab === 'all-ipta' && (
-              <select
+              <AeroSelect
+                aria-label="Filter by IPTA or Politeknik"
                 value={selectedIptaFilter}
                 onChange={(e) => setSelectedIptaFilter(e.target.value)}
-                className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
+                className="w-56"
               >
                 <option value="ALL">All IPTAs &amp; Politekniks</option>
                 <optgroup label="Public Universities (IPTA)">
@@ -430,211 +429,252 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                     </option>
                   ))}
                 </optgroup>
-              </select>
+              </AeroSelect>
             )}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name or ID..."
-                className="pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-lg bg-white w-48"
-              />
-            </div>
+            <AeroInput
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name or ID..."
+              leftIcon={<Search className="w-3.5 h-3.5" />}
+              className="w-52"
+            />
           </div>
         )}
       </div>
 
-      {/* Text Lecturer & Peer Messenger Tab */}
-      {tab === 'lecturer' && (
+      <motion.div
+        key={tab}
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+        animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: AERO_MOTION.easings.settle }}
+      >
+      {/* Campus Peer Messenger Tab */}
+      {tab === 'chat' && (
+        !activeContact ? (
+          <AeroEmptyState
+            icon={<MessageCircle className="w-6 h-6" />}
+            title="No connected Campus Friends yet"
+            description="Connect with peers in My Campus or All Campuses to start direct Campus Chat study conversations."
+            action={
+              <AeroButton
+                variant="navy"
+                size="sm"
+                onClick={() => setTab('same-ipta')}
+                leftIcon={<Users className="w-3.5 h-3.5" />}
+              >
+                Browse My Campus
+              </AeroButton>
+            }
+          />
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Contact Roster */}
-          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-3 space-y-1.5">
-            <div className="px-2 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-              Lecturers &amp; Friends
+          <AeroPanel padding="compact" className="lg:col-span-4 space-y-2">
+            <div className="px-2 py-1 text-[11px] font-semibold text-[var(--aero-text-muted)] uppercase tracking-wide">
+              Campus Friends
             </div>
             {chatRecipients.map((contact) => {
-              const active = selectedContact.uid === contact.uid;
+              const active = activeContact.uid === contact.uid;
               const sameUni = isSameUniversity(contact.university);
               return (
                 <button
                   key={contact.uid}
                   type="button"
                   onClick={() => setSelectedContact(contact)}
-                  className={`w-full text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                  className={`w-full text-left p-3 rounded-[var(--aero-radius-lg)] border aero-transition cursor-pointer ${
                     active
-                      ? 'bg-[#0B192C] text-white border-[#0B192C]'
-                      : 'bg-slate-50/70 text-slate-900 border-slate-200 hover:border-sky-300'
+                      ? 'bg-[#0B192C] dark:bg-[#172E4D] text-white border-[#0369A1] dark:border-[#38BDF8]'
+                      : 'bg-[var(--aero-surface-subtle)] text-[var(--aero-text-primary)] border-[var(--aero-border)] hover:border-[var(--aero-secondary)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold truncate">{contact.fullName}</span>
                     {sameUni && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
-                          active ? 'bg-sky-500 text-slate-950' : 'bg-sky-100 text-sky-800'
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${
+                          active
+                            ? 'bg-[#0EA5E9] text-slate-950'
+                            : 'bg-[var(--aero-info-soft)] text-[var(--aero-info-text)]'
                         }`}
                       >
                         Your Campus
                       </span>
                     )}
                   </div>
-                  <div className={`text-[11px] mt-0.5 truncate ${active ? 'text-sky-200' : 'text-slate-500'}`}>
+                  <div
+                    className={`text-[11px] mt-0.5 truncate ${
+                      active ? 'text-sky-200' : 'text-[var(--aero-text-muted)]'
+                    }`}
+                  >
                     {contact.title} · {contact.university.split('—')[0].trim()}
                   </div>
                 </button>
               );
             })}
-          </div>
+          </AeroPanel>
 
           {/* Chat Thread */}
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl flex flex-col h-[480px] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+          <AeroPanel padding="none" className="lg:col-span-8 flex flex-col h-[480px] overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--aero-border)] flex items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-semibold text-slate-900">{selectedContact.fullName}</div>
-                <div className="text-[11px] text-slate-500">
-                  {selectedContact.title} · {selectedContact.specialty}
+                <div className="font-display text-sm font-semibold text-[var(--aero-text-primary)]">
+                  {activeContact.fullName}
                 </div>
+                <AeroMetadataLine
+                  items={[activeContact.title, activeContact.specialty]}
+                  className="text-[11px]"
+                />
               </div>
-              {profile.isDemo && (
-                <span className="text-[11px] text-amber-700 font-medium">Demo Preview</span>
-              )}
+              {profile.isDemo && <AeroStatusBadge tone="warning" label="Demo Preview" />}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[var(--aero-surface-subtle)]">
               {activeThreadMessages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center text-xs text-slate-400 space-y-2">
-                  <MessageCircle className="w-7 h-7 text-slate-300" />
-                  <p>Start texting {selectedContact.fullName} about labs, quizzes, or notes.</p>
+                <div className="h-full flex flex-col items-center justify-center text-center text-xs text-[var(--aero-text-muted)] space-y-2">
+                  <MessageCircle className="w-7 h-7 text-[var(--aero-text-muted)]" />
+                  <p>Start texting {activeContact.fullName} about labs, quizzes, or notes.</p>
                 </div>
               ) : (
                 activeThreadMessages.map((msg) => {
                   const isMine = msg.senderId === profile.uid;
                   return (
-                    <div
+                    <motion.div
                       key={msg.id}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: 5 }}
+                      animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+                      transition={{ duration: 0.16, ease: AERO_MOTION.easings.settle }}
                       className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                     >
                       <div
-                        className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                        className={`max-w-[82%] rounded-[var(--aero-radius-xl)] px-3.5 py-2.5 text-xs leading-relaxed ${
                           isMine
-                            ? 'bg-[#0B192C] text-white'
-                            : 'bg-white border border-slate-200 text-slate-800'
+                            ? 'bg-[#0B192C] dark:bg-[#172E4D] text-white border border-[#1E3352] dark:border-[#355480]'
+                            : 'bg-[var(--aero-surface)] border border-[var(--aero-border)] text-[var(--aero-text-primary)]'
                         }`}
                       >
                         {!isMine && (
-                          <div className="text-[10px] font-semibold text-sky-700 mb-0.5">
+                          <div className="text-[10px] font-semibold text-[var(--aero-accent-text)] mb-0.5">
                             {msg.senderName}
                           </div>
                         )}
                         <div>{msg.body}</div>
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })
               )}
             </div>
 
             {/* Quick Prompts + Input */}
-            <div className="p-3 border-t border-slate-200 bg-white space-y-2">
+            <div className="p-3.5 border-t border-[var(--aero-border)] bg-[var(--aero-surface)] space-y-2.5">
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  'Can we review turbine EGT limits?',
-                  'Question about this week’s quiz',
-                  'Need help with 3D Engine Lab',
+                  'Want to revise turbine EGT limits together?',
+                  'Let us compare this week’s quiz notes',
+                  'Want to pair up in the 3D Engine Lab?',
                 ].map((quick) => (
                   <button
                     key={quick}
                     type="button"
                     onClick={() => setChatInput(quick)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-sky-50 text-[11px] text-slate-700 cursor-pointer"
+                    className="px-2.5 py-1 rounded-[var(--aero-radius-md)] bg-[var(--aero-surface-subtle)] hover:border-[var(--aero-secondary)] border border-[var(--aero-border)] text-[11px] text-[var(--aero-text-secondary)] cursor-pointer"
                   >
                     {quick}
                   </button>
                 ))}
               </div>
               <form onSubmit={handleSendText} className="flex items-center gap-2">
-                <input
+                <AeroInput
                   type="text"
                   maxLength={600}
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={`Message ${selectedContact.fullName}...`}
-                  className="flex-1 px-3.5 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-sky-500"
+                  placeholder={`Message ${activeContact.fullName}...`}
+                  className="flex-1"
                 />
-                <button
+                <AeroButton
                   type="submit"
+                  variant="accent"
+                  loading={sendingMsg}
                   disabled={sendingMsg || !chatInput.trim()}
-                  className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  leftIcon={<Send className="w-3.5 h-3.5" />}
                 >
-                  <Send className="w-3.5 h-3.5" />
                   Send
-                </button>
+                </AeroButton>
               </form>
             </div>
-          </div>
+          </AeroPanel>
         </div>
+        )
       )}
 
       {/* Directory Tab */}
       {(tab === 'same-ipta' || tab === 'all-ipta') && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredDirectory.length === 0 ? (
-            <div className="md:col-span-2 xl:col-span-3 bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
-              <Users className="w-8 h-8 text-slate-300 mx-auto" />
-              <div className="text-sm font-semibold text-slate-800">No students matched</div>
-              <p className="text-xs text-slate-500">
-                Try &ldquo;All Campuses&rdquo; to browse peers across Malaysian IPTAs &amp; Politeknik.
-              </p>
+            <div className="md:col-span-2 xl:col-span-3">
+              <AeroEmptyState
+                icon={<Users className="w-6 h-6" />}
+                title="No students matched"
+                description='Try "All Campuses" to browse peers across Malaysian IPTAs & Politeknik.'
+              />
             </div>
           ) : (
             filteredDirectory.map((peer) => {
               const sameUni = isSameUniversity(peer.university);
               const sameCourse = isSameCourse(peer.course);
               return (
-                <div
+                <AeroPanel
                   key={peer.uid}
-                  className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-3 ${
-                    sameUni ? 'border-sky-200' : 'border-slate-200'
+                  padding="compact"
+                  className={`flex flex-col justify-between gap-3 ${
+                    sameUni ? 'border-[var(--aero-info-border)]' : ''
                   }`}
                 >
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">{peer.fullName}</div>
-                        <div className="text-[11px] font-mono-num text-slate-500">
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-semibold text-[var(--aero-text-primary)] truncate">
+                          {peer.fullName}
+                        </div>
+                        <div className="text-[11px] font-mono tabular-nums text-[var(--aero-text-muted)]">
                           {peer.studentId}
                         </div>
                       </div>
                       {sameUni && (
-                        <span className="text-[10px] font-medium text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-md shrink-0">
-                          {sameCourse ? 'Same Course' : 'Same Campus'}
-                        </span>
+                        <AeroStatusBadge
+                          tone="info"
+                          label={sameCourse ? 'Same Course' : 'Same Campus'}
+                        />
                       )}
                     </div>
 
-                    <div className="text-xs text-slate-700 font-medium">
-                      {peer.university?.split('—')[0].trim() || 'Malaysian IPTA'}
+                    <div>
+                      <div className="text-xs text-[var(--aero-text-primary)] font-medium">
+                        {peer.university?.split('—')[0].trim() || 'Malaysian IPTA'}
+                      </div>
+                      <div className="text-[11px] text-[var(--aero-text-muted)] truncate">
+                        {peer.course}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate">{peer.course}</div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-xs">
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--aero-border)] text-xs">
                       <div>
-                        <div className="text-[10px] text-slate-400">XP</div>
-                        <div className="font-mono-num font-semibold text-slate-900">
+                        <div className="text-[10px] text-[var(--aero-text-muted)]">XP</div>
+                        <div className="font-mono tabular-nums font-semibold text-[var(--aero-text-primary)]">
                           {peer.xp.toLocaleString()}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-slate-400">Quiz</div>
-                        <div className="font-mono-num font-semibold text-slate-900">
+                        <div className="text-[10px] text-[var(--aero-text-muted)]">Quiz</div>
+                        <div className="font-mono tabular-nums font-semibold text-[var(--aero-text-primary)]">
                           {peer.avgQuizScore}%
                         </div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-slate-400">Streak</div>
-                        <div className="font-mono-num font-semibold text-amber-700 inline-flex items-center gap-0.5">
+                        <div className="text-[10px] text-[var(--aero-text-muted)]">Streak</div>
+                        <div className="font-mono tabular-nums font-semibold text-[var(--aero-highlight)] inline-flex items-center gap-0.5">
                           <Flame className="w-3 h-3" />
                           {peer.streakDays ?? 3}d
                         </div>
@@ -642,13 +682,13 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                    <div className="text-[11px] text-slate-500 truncate">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--aero-border)]">
+                    <div className="text-[11px] text-[var(--aero-text-muted)] truncate">
                       {peer.badges[0] || 'AME Student'}
                     </div>
                     {renderPeerStatusAction(peer)}
                   </div>
-                </div>
+                </AeroPanel>
               );
             })
           )}
@@ -659,9 +699,12 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
       {tab === 'friends' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {acceptedConnections.length === 0 ? (
-            <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
-              <Users className="w-8 h-8 text-slate-300 mx-auto" />
-              <div className="text-sm font-semibold text-slate-800">No friends connected yet</div>
+            <div className="lg:col-span-2">
+              <AeroEmptyState
+                icon={<Users className="w-6 h-6" />}
+                title="No friends connected yet"
+                description="Browse peers in My Campus or All Campuses to send a study invite."
+              />
             </div>
           ) : (
             acceptedConnections.map((conn) => {
@@ -675,20 +718,20 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
               const peerStats = peers.find((p) => p.uid === friendUid);
 
               return (
-                <div
-                  key={conn.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
-                >
+                <AeroPanel key={conn.id} padding="compact" className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="text-sm font-semibold text-slate-900">{friendName}</div>
-                      <div className="text-xs text-sky-700 font-medium">
+                      <div className="font-display text-sm font-semibold text-[var(--aero-text-primary)]">
+                        {friendName}
+                      </div>
+                      <div className="text-xs text-[var(--aero-accent-text)] font-medium">
                         {friendUni.split('—')[0].trim()} · {friendCourse}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                    <div className="flex items-center gap-1.5">
+                      <AeroButton
+                        variant="navy"
+                        size="sm"
                         onClick={() => {
                           setSelectedContact({
                             uid: friendUid,
@@ -697,48 +740,49 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                             university: friendUni,
                             specialty: friendCourse,
                           });
-                          setTab('lecturer');
+                          setTab('chat');
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-[#0B192C] text-white text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                        leftIcon={<MessageCircle className="w-3 h-3" />}
                       >
-                        <MessageCircle className="w-3 h-3" /> Text
-                      </button>
-                      <button
-                        type="button"
+                        Text
+                      </AeroButton>
+                      <AeroIconButton
+                        label="Disconnect"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => onRemoveConnection(conn.id)}
-                        className="text-xs text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Disconnect"
+                        className="hover:!text-[var(--aero-error)]"
                       >
                         <UserMinus className="w-4 h-4" />
-                      </button>
+                      </AeroIconButton>
                     </div>
                   </div>
 
                   {peerStats && (
-                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-[var(--aero-radius-md)] bg-[var(--aero-surface-subtle)] border border-[var(--aero-border)] text-xs">
                       <div>
-                        <span className="text-slate-400">XP </span>
-                        <span className="font-mono-num font-semibold">
+                        <span className="text-[var(--aero-text-muted)]">XP </span>
+                        <span className="font-mono tabular-nums font-semibold text-[var(--aero-text-primary)]">
                           {peerStats.xp.toLocaleString()}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-400">Quiz </span>
-                        <span className="font-mono-num font-semibold text-sky-700">
+                        <span className="text-[var(--aero-text-muted)]">Quiz </span>
+                        <span className="font-mono tabular-nums font-semibold text-[var(--aero-accent-text)]">
                           {peerStats.avgQuizScore}%
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-400">Streak </span>
-                        <span className="font-mono-num font-semibold text-amber-700">
+                        <span className="text-[var(--aero-text-muted)]">Streak </span>
+                        <span className="font-mono tabular-nums font-semibold text-[var(--aero-highlight)]">
                           {peerStats.streakDays ?? 3}d
                         </span>
                       </div>
                     </div>
                   )}
 
-                  <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-100 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-sky-800 font-medium">
+                  <div className="p-3 rounded-[var(--aero-radius-md)] bg-[var(--aero-info-soft)] border border-[var(--aero-info-border)] text-xs space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-[var(--aero-info-text)] font-medium">
                       <span className="inline-flex items-center gap-1">
                         <Trophy className="w-3.5 h-3.5" /> Study Note
                       </span>
@@ -748,36 +792,38 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                           setEditingNoteId(conn.id);
                           setEditingNoteText(conn.studyNote);
                         }}
-                        className="text-sky-700 hover:underline cursor-pointer"
+                        className="text-[var(--aero-accent-text)] hover:underline cursor-pointer"
                       >
                         Edit
                       </button>
                     </div>
                     {editingNoteId === conn.id ? (
                       <div className="flex items-center gap-2">
-                        <input
+                        <AeroInput
                           type="text"
                           maxLength={300}
                           value={editingNoteText}
                           onChange={(e) => setEditingNoteText(e.target.value)}
-                          className="flex-1 px-2.5 py-1 text-xs border border-sky-200 rounded-lg bg-white"
+                          className="flex-1"
                         />
-                        <button
-                          type="button"
+                        <AeroButton
+                          variant="accent"
+                          size="sm"
                           onClick={async () => {
                             await onUpdateStudyNote(conn.id, editingNoteText.trim());
                             setEditingNoteId(null);
                           }}
-                          className="px-3 py-1 bg-sky-600 text-white rounded-lg text-xs cursor-pointer"
                         >
                           Save
-                        </button>
+                        </AeroButton>
                       </div>
                     ) : (
-                      <p className="text-slate-700">{conn.studyNote || 'No note yet.'}</p>
+                      <p className="text-[var(--aero-text-secondary)]">
+                        {conn.studyNote || 'No note yet.'}
+                      </p>
                     )}
                   </div>
-                </div>
+                </AeroPanel>
               );
             })
           )}
@@ -787,22 +833,28 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
       {/* Pending Requests Tab */}
       {tab === 'requests' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Incoming ({incomingRequests.length})
-            </h2>
+          <AeroPanel padding="compact" className="space-y-3">
+            <AeroSectionHeader title={`Incoming (${incomingRequests.length})`} />
             {incomingRequests.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3">None right now.</p>
+              <p className="text-xs text-[var(--aero-text-muted)] py-3">None right now.</p>
             ) : (
               incomingRequests.map((req) => (
-                <div
+                <AeroPanel
                   key={req.id}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
+                  variant="subtle"
+                  padding="compact"
+                  className="space-y-2.5"
                 >
-                  <div className="text-sm font-semibold text-slate-900">{req.requesterName}</div>
-                  <div className="text-xs text-sky-700">{req.requesterUniversity}</div>
+                  <div>
+                    <div className="text-sm font-semibold text-[var(--aero-text-primary)]">
+                      {req.requesterName}
+                    </div>
+                    <div className="text-xs text-[var(--aero-accent-text)]">
+                      {req.requesterUniversity}
+                    </div>
+                  </div>
                   {req.studyNote && (
-                    <p className="text-xs text-slate-700 bg-white border border-slate-200 rounded-lg p-2">
+                    <p className="text-xs text-[var(--aero-text-secondary)] bg-[var(--aero-surface)] border border-[var(--aero-border)] rounded-[var(--aero-radius-md)] p-2.5">
                       &ldquo;{req.studyNote}&rdquo;
                     </p>
                   )}
@@ -810,105 +862,96 @@ export const FriendsIptaView: React.FC<FriendsIptaViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onRespondRequest(req.id, 'accepted')}
-                      className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700 inline-flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 bg-[var(--aero-success-solid)] text-[var(--aero-success-contrast)] text-xs font-medium rounded-[var(--aero-radius-md)] hover:opacity-90 inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" /> Accept
                     </button>
-                    <button
-                      type="button"
+                    <AeroButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => onRespondRequest(req.id, 'declined')}
-                      className="px-3 py-1.5 border border-slate-200 text-slate-600 text-xs rounded-lg hover:bg-white cursor-pointer"
                     >
                       Decline
-                    </button>
+                    </AeroButton>
                   </div>
-                </div>
+                </AeroPanel>
               ))
             )}
-          </div>
+          </AeroPanel>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Sent ({outgoingRequests.length})
-            </h2>
+          <AeroPanel padding="compact" className="space-y-3">
+            <AeroSectionHeader title={`Sent (${outgoingRequests.length})`} />
             {outgoingRequests.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3">None pending.</p>
+              <p className="text-xs text-[var(--aero-text-muted)] py-3">None pending.</p>
             ) : (
               outgoingRequests.map((req) => (
-                <div
+                <AeroPanel
                   key={req.id}
-                  className="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-3"
+                  variant="subtle"
+                  padding="compact"
+                  className="flex items-center justify-between gap-3"
                 >
                   <div>
-                    <div className="text-sm font-semibold text-slate-900">{req.recipientName}</div>
-                    <div className="text-xs text-slate-500">{req.recipientUniversity}</div>
+                    <div className="text-sm font-semibold text-[var(--aero-text-primary)]">
+                      {req.recipientName}
+                    </div>
+                    <div className="text-xs text-[var(--aero-text-muted)]">
+                      {req.recipientUniversity}
+                    </div>
                   </div>
-                  <button
-                    type="button"
+                  <AeroButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => onRemoveConnection(req.id)}
-                    className="px-3 py-1.5 border border-slate-200 text-xs text-slate-600 rounded-lg hover:bg-slate-50 cursor-pointer"
                   >
                     Cancel
-                  </button>
-                </div>
+                  </AeroButton>
+                </AeroPanel>
               ))
             )}
-          </div>
+          </AeroPanel>
         </div>
       )}
+      </motion.div>
 
       {/* Send Friend Invite Modal */}
-      {inviteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleConfirmInvite}
-            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  Connect with {inviteTarget.fullName}
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">{inviteTarget.university}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInviteTarget(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <textarea
+      <AeroModal
+        open={Boolean(inviteTarget)}
+        onClose={() => setInviteTarget(null)}
+        title={inviteTarget ? `Connect with ${inviteTarget.fullName}` : ''}
+        description={inviteTarget?.university}
+        size="sm"
+      >
+        {inviteTarget && (
+          <form onSubmit={handleConfirmInvite} className="space-y-4">
+            <AeroTextarea
+              label="Study Note"
               rows={2}
               maxLength={300}
               value={inviteNote}
               onChange={(e) => setInviteNote(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"
               placeholder="Short message..."
             />
 
             <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setInviteTarget(null)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
+              <AeroButton variant="secondary" size="sm" onClick={() => setInviteTarget(null)}>
                 Cancel
-              </button>
-              <button
+              </AeroButton>
+              <AeroButton
                 type="submit"
+                variant="accent"
+                size="sm"
+                loading={busyId === inviteTarget.uid}
                 disabled={busyId === inviteTarget.uid}
-                className="px-4 py-2 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700 inline-flex items-center gap-1.5 cursor-pointer"
+                leftIcon={<Send className="w-3.5 h-3.5" />}
               >
-                <Send className="w-3.5 h-3.5" />
                 Send Invite
-              </button>
+              </AeroButton>
             </div>
           </form>
-        </div>
-      )}
+        )}
+      </AeroModal>
     </div>
   );
 };
+

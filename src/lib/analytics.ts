@@ -126,6 +126,14 @@ export function computeTopicMetrics(
   return metrics.sort((a, b) => a.combinedAccuracy - b.combinedAccuracy);
 }
 
+export function getInspectionCaseKey(
+  report: Pick<InspectionReport, 'category' | 'engineModel'>
+): string {
+  const cat = (report.category || '').trim().toLowerCase();
+  const model = (report.engineModel || '').trim().toLowerCase();
+  return `${cat}::${model}`;
+}
+
 export function computeUserStats(
   quizAttempts: QuizAttempt[],
   problemAttempts: ProblemAttempt[],
@@ -133,26 +141,61 @@ export function computeUserStats(
   completedChapters: string[],
   streakDays: number
 ) {
-  const quizzesCompleted = quizAttempts.length;
-  const totalQuizMarks = quizAttempts.reduce((acc, q) => acc + q.score, 0);
+  // Best-score deduplication per unique quizId
+  const bestQuizById = new Map<string, QuizAttempt>();
+  for (const qa of quizAttempts) {
+    const key = qa.quizId || qa.id || qa.quizTitle;
+    const existing = bestQuizById.get(key);
+    if (
+      !existing ||
+      qa.score > existing.score ||
+      (qa.score === existing.score && qa.percentage > existing.percentage)
+    ) {
+      bestQuizById.set(key, qa);
+    }
+  }
+  const uniqueBestQuizzes = Array.from(bestQuizById.values());
+  const quizzesCompleted = uniqueBestQuizzes.length;
+  const totalQuizMarks = uniqueBestQuizzes.reduce((acc, q) => acc + q.score, 0);
   const avgQuizScore =
     quizzesCompleted > 0
-      ? Math.round(quizAttempts.reduce((acc, q) => acc + q.percentage, 0) / quizzesCompleted)
+      ? Math.round(uniqueBestQuizzes.reduce((acc, q) => acc + q.percentage, 0) / quizzesCompleted)
       : 0;
-  const hasPerfectScore = quizAttempts.some((q) => q.percentage === 100);
+  const hasPerfectScore = uniqueBestQuizzes.some((q) => q.percentage === 100);
 
-  const problemsSolved = problemAttempts.filter((p) => p.isCorrect).length;
+  // First-completion deduplication per unique problemId
+  const uniqueSolvedProblemIds = new Set<string>();
+  const uniqueAttemptedProblemIds = new Set<string>();
+  for (const pa of problemAttempts) {
+    const pid = pa.problemId || pa.id;
+    uniqueAttemptedProblemIds.add(pid);
+    if (pa.isCorrect) {
+      uniqueSolvedProblemIds.add(pid);
+    }
+  }
+  const problemsSolved = uniqueSolvedProblemIds.size;
   const problemAccuracy =
-    problemAttempts.length > 0
-      ? Math.round((problemsSolved / problemAttempts.length) * 100)
+    uniqueAttemptedProblemIds.size > 0
+      ? Math.min(100, Math.round((problemsSolved / uniqueAttemptedProblemIds.size) * 100))
       : 0;
 
-  const inspectionsCompleted = inspectionReports.length;
-  const inspectionMarks = inspectionReports.reduce((acc, r) => acc + r.marksAwarded, 0);
+  // Best-score deduplication per unique inspection / repair bay case
+  const bestInspectionByCase = new Map<string, InspectionReport>();
+  for (const rep of inspectionReports) {
+    const key = getInspectionCaseKey(rep) || rep.id;
+    const existing = bestInspectionByCase.get(key);
+    if (!existing || rep.marksAwarded > existing.marksAwarded) {
+      bestInspectionByCase.set(key, rep);
+    }
+  }
+  const uniqueBestInspections = Array.from(bestInspectionByCase.values());
+  const inspectionsCompleted = uniqueBestInspections.length;
+  const inspectionMarks = uniqueBestInspections.reduce((acc, r) => acc + r.marksAwarded, 0);
 
+  const uniqueCompletedChapters = new Set(completedChapters).size;
   const totalMarks = totalQuizMarks + problemsSolved * 20 + inspectionMarks;
   const xp =
-    completedChapters.length * 120 +
+    uniqueCompletedChapters * 120 +
     totalQuizMarks * 3 +
     problemsSolved * 45 +
     inspectionMarks * 2 +
@@ -193,8 +236,15 @@ export function buildRankedLeaderboard(
 
   const list = Array.from(merged.values());
   return list.sort((a, b) => {
-    if (timeframe === 'weekly') return b.weeklyXp - a.weeklyXp;
-    if (timeframe === 'monthly') return b.monthlyXp - a.monthlyXp;
-    return b.xp - a.xp;
+    const primaryDiff =
+      timeframe === 'weekly'
+        ? b.weeklyXp - a.weeklyXp
+        : timeframe === 'monthly'
+          ? b.monthlyXp - a.monthlyXp
+          : b.xp - a.xp;
+    if (primaryDiff !== 0) return primaryDiff;
+    if (b.xp !== a.xp) return b.xp - a.xp;
+    if (b.totalMarks !== a.totalMarks) return b.totalMarks - a.totalMarks;
+    return a.uid.localeCompare(b.uid);
   });
 }

@@ -1,14 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Clock,
+  AlertTriangle,
+  Award,
   CheckCircle2,
-  XCircle,
+  Clock,
   Play,
   RotateCcw,
-  Award,
-  AlertTriangle,
+  XCircle,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { AERO_MOTION, AERO_SECTION_THEME_BACKDROPS } from '../design-system/tokens';
+import { aeroAudio } from '../lib/audio';
 import { QuizAttempt, QuizQuestion, QuizSet } from '../types/aerolearn';
+import {
+  AeroAnimatedNumber,
+  AeroButton,
+  AeroCelebrationBurst,
+  AeroInput,
+  AeroMetadataLine,
+  AeroPageHeader,
+  AeroPanel,
+  AeroReveal,
+  AeroStatusBadge,
+} from './ui';
 
 interface QuizCentreViewProps {
   quizzes: QuizSet[];
@@ -23,10 +37,12 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
   onRecordQuizAttempt,
   onOpenWeaknessAnalysis,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [activeQuiz, setActiveQuiz] = useState<QuizSet | null>(null);
   const [questionsOrder, setQuestionsOrder] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [celebrateKey, setCelebrateKey] = useState<number>(0);
   const [submittedResult, setSubmittedResult] = useState<{
     score: number;
     totalMarks: number;
@@ -37,8 +53,27 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
     weakTopics: string[];
   } | null>(null);
   const [randomizeOrder, setRandomizeOrder] = useState(true);
+  const [priorBestScore, setPriorBestScore] = useState<number>(0);
+
+  const bestAttemptByQuizId = useMemo(() => {
+    const map = new Map<string, QuizAttempt>();
+    for (const qa of quizAttempts) {
+      const existing = map.get(qa.quizId);
+      if (
+        !existing ||
+        qa.score > existing.score ||
+        (qa.score === existing.score && qa.percentage > existing.percentage)
+      ) {
+        map.set(qa.quizId, qa);
+      }
+    }
+    return map;
+  }, [quizAttempts]);
 
   const startQuiz = (quiz: QuizSet) => {
+    aeroAudio.playUiSound('quizStart');
+    const prior = bestAttemptByQuizId.get(quiz.id);
+    setPriorBestScore(prior ? prior.score : 0);
     const list = [...quiz.questions];
     if (randomizeOrder) {
       list.sort(() => Math.random() - 0.5);
@@ -98,6 +133,13 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
       weakTopics,
     });
 
+    if (percentage >= 60) {
+      setCelebrateKey((k) => k + 1);
+      aeroAudio.playUiSound('quizComplete');
+    } else {
+      aeroAudio.playUiSound('quizWrong');
+    }
+
     onRecordQuizAttempt({
       quizId: activeQuiz.id,
       quizTitle: activeQuiz.title,
@@ -127,82 +169,121 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
 
   if (activeQuiz) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[#0B192C] text-white p-5 rounded-2xl">
-          <div>
-            <div className="text-xs text-sky-300">
-              {activeQuiz.category} · {activeQuiz.difficulty} {activeQuiz.isExam ? '· Timed Exam' : ''}
-            </div>
-            <h1 className="text-xl font-display font-semibold mt-0.5">{activeQuiz.title}</h1>
+      <motion.div
+        key={activeQuiz.id}
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.2, ease: AERO_MOTION.easings.settle }}
+        className="aero-section-stack"
+      >
+        <AeroCelebrationBurst triggerKey={celebrateKey} />
+        <div className="rounded-[var(--aero-radius-xl)] bg-gradient-to-r from-[#1A132B] via-[#261942] to-[#1E1B38] border border-violet-400/40 p-5 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-[var(--aero-shadow-md)]">
+          <div className="space-y-1">
+            <AeroMetadataLine
+              inverted
+              className="text-violet-200"
+              items={[
+                activeQuiz.category,
+                activeQuiz.difficulty,
+                activeQuiz.isExam ? 'Timed Exam' : 'Practice Quiz',
+              ]}
+            />
+            <h1 className="aero-page-title text-white">{activeQuiz.title}</h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             {!submittedResult && (
               <div
-                className={`px-3.5 py-2 rounded-lg font-mono-num text-sm font-semibold flex items-center gap-2 ${
-                  secondsLeft < 60 ? 'bg-rose-600 text-white' : 'bg-white/10 text-amber-300'
+                className={`px-3.5 py-2 rounded-[var(--aero-radius-md)] font-mono tabular-nums text-sm font-semibold flex items-center gap-2 border aero-transition ${
+                  secondsLeft < 60
+                    ? 'bg-rose-600/90 border-rose-400 text-white'
+                    : 'bg-black/35 border-violet-300/35 text-amber-300'
                 }`}
               >
                 <Clock className="w-4 h-4" />
                 {formatTimer(secondsLeft)}
               </div>
             )}
-            <button
-              onClick={() => setActiveQuiz(null)}
-              className="px-3.5 py-2 text-xs font-medium bg-white/10 hover:bg-white/20 rounded-lg cursor-pointer"
+            <AeroButton
+              variant="ghost"
+              size="sm"
+              className="!bg-white/10 hover:!bg-white/20 !text-white"
+              onClick={() => {
+                aeroAudio.playUiSound('nav');
+                setActiveQuiz(null);
+              }}
             >
               Back to Quiz Centre
-            </button>
+            </AeroButton>
           </div>
         </div>
 
-        {/* Result Summary Banner */}
-        {submittedResult && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <Award className="w-8 h-8 text-amber-500" />
-                <div>
-                  <h2 className="text-xl font-display font-semibold text-slate-900">
-                    Assessment Complete: {submittedResult.percentage}%
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Score {submittedResult.score}/{submittedResult.totalMarks} marks ·{' '}
-                    {submittedResult.correctCount} correct, {submittedResult.incorrectCount} incorrect ·{' '}
-                    Time {Math.round(submittedResult.timeTakenSec / 60)}m {submittedResult.timeTakenSec % 60}s
-                  </p>
+        <AeroReveal show={!!submittedResult}>
+          {submittedResult && (
+            <AeroPanel padding="default" className="space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-[var(--aero-radius-lg)] bg-[var(--aero-highlight-soft)] border border-[var(--aero-warning-border)] flex items-center justify-center shrink-0">
+                    <Award className="w-6 h-6 text-[var(--aero-highlight)]" />
+                  </div>
+                  <div>
+                    <h2 className="aero-section-title text-[var(--aero-text-primary)]">
+                      Assessment Complete:{' '}
+                      <AeroAnimatedNumber
+                        value={submittedResult.percentage}
+                        format={(n) => `${Math.round(n)}%`}
+                      />
+                    </h2>
+                    <AeroMetadataLine
+                      className="mt-0.5"
+                      items={[
+                        <span key="marks" className="font-mono tabular-nums">
+                          Score {submittedResult.score}/{submittedResult.totalMarks} marks
+                        </span>,
+                        `${submittedResult.correctCount} correct, ${submittedResult.incorrectCount} incorrect`,
+                        <span key="dur" className="font-mono tabular-nums">
+                          {Math.round(submittedResult.timeTakenSec / 60)}m{' '}
+                          {submittedResult.timeTakenSec % 60}s
+                        </span>,
+                      ]}
+                    />
+                    <div className="text-[11px] font-mono tabular-nums mt-1 text-[var(--aero-accent-text)] font-medium">
+                      {priorBestScore === 0
+                        ? `+${submittedResult.score * 3} XP awarded (first completion)`
+                        : submittedResult.score > priorBestScore
+                          ? `+${(submittedResult.score - priorBestScore) * 3} improvement XP awarded (new personal best!)`
+                          : `Practice Retake · +0 XP (prior best ${priorBestScore}/${submittedResult.totalMarks} marks kept)`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <AeroButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => startQuiz(activeQuiz)}
+                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                  >
+                    Retake Quiz
+                  </AeroButton>
+                  <AeroButton variant="accent" size="sm" onClick={onOpenWeaknessAnalysis}>
+                    Weakness Analysis
+                  </AeroButton>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => startQuiz(activeQuiz)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Retake Quiz
-                </button>
-                <button
-                  onClick={onOpenWeaknessAnalysis}
-                  className="px-3.5 py-2 text-xs font-medium bg-sky-600 text-white rounded-lg hover:bg-sky-700 cursor-pointer"
-                >
-                  View Weakness Analysis
-                </button>
-              </div>
-            </div>
+              {submittedResult.weakTopics.length > 0 && (
+                <div className="p-3.5 rounded-[var(--aero-radius-lg)] bg-[var(--aero-warning-soft)] border border-[var(--aero-warning-border)] text-xs text-[var(--aero-warning-text)] flex items-center gap-2.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>
+                    Topics for review: {submittedResult.weakTopics.join(' · ')}. Your cohort leaderboard and progress metrics have been updated.
+                  </span>
+                </div>
+              )}
+            </AeroPanel>
+          )}
+        </AeroReveal>
 
-            {submittedResult.weakTopics.length > 0 && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>
-                  Areas requiring review: {submittedResult.weakTopics.join(' · ')}. Your leaderboard and Weakness Analysis dashboard have been updated.
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Questions List */}
         <div className="space-y-4">
           {questionsOrder.map((q, idx) => {
             const userVal = answers[q.id] || '';
@@ -210,19 +291,22 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
               userVal.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase();
 
             return (
-              <div
-                key={q.id}
-                className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4"
-              >
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span>
-                    Question {idx + 1} · {q.format} · {q.topic}
-                  </span>
-                  <span className="font-mono-num">{q.marks} Marks</span>
+              <AeroPanel key={q.id} padding="default" className="space-y-4">
+                <div className="flex items-center justify-between text-xs text-[var(--aero-text-muted)]">
+                  <AeroMetadataLine
+                    items={[
+                      <span key="qnum" className="font-semibold text-[var(--aero-accent-text)]">
+                        Question {idx + 1}
+                      </span>,
+                      q.format,
+                      q.topic,
+                    ]}
+                  />
+                  <span className="font-mono tabular-nums font-medium">{q.marks} Marks</span>
                 </div>
 
                 {q.image && (
-                  <div className="rounded-xl overflow-hidden border border-slate-200 max-w-xl bg-slate-50">
+                  <div className="rounded-[var(--aero-radius-lg)] overflow-hidden border border-[var(--aero-border)] max-w-xl bg-[var(--aero-surface-subtle)]">
                     <img
                       src={q.image}
                       alt={q.prompt}
@@ -232,7 +316,9 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
                   </div>
                 )}
 
-                <p className="text-sm font-medium text-slate-900">{q.prompt}</p>
+                <p className="text-sm font-medium text-[var(--aero-text-primary)] leading-relaxed">
+                  {q.prompt}
+                </p>
 
                 {q.options && q.options.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -241,23 +327,30 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
                       const isRightOpt =
                         opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase();
                       let style =
-                        'bg-slate-50 border-slate-200 text-slate-700 hover:border-sky-400';
+                        'bg-[var(--aero-surface-subtle)] border-[var(--aero-border)] text-[var(--aero-text-secondary)] hover:border-[var(--aero-secondary)]';
                       if (!submittedResult && selected) {
-                        style = 'bg-sky-50 border-sky-600 text-slate-900 font-medium';
+                        style =
+                          'bg-[var(--aero-accent-soft)] border-[var(--aero-secondary)] text-[var(--aero-text-primary)] font-semibold';
                       } else if (submittedResult) {
                         if (isRightOpt) {
-                          style = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-medium';
+                          style =
+                            'bg-[var(--aero-success-soft)] border-[var(--aero-success)] text-[var(--aero-success-text)] font-semibold';
                         } else if (selected) {
-                          style = 'bg-rose-50 border-rose-400 text-rose-950';
+                          style =
+                            'bg-[var(--aero-error-soft)] border-[var(--aero-error)] text-[var(--aero-error-text)]';
                         }
                       }
 
                       return (
                         <button
                           key={opt}
+                          type="button"
                           disabled={!!submittedResult}
-                          onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
-                          className={`text-left px-4 py-3 text-xs rounded-xl border transition-colors cursor-pointer ${style}`}
+                          onClick={() => {
+                            aeroAudio.playUiSound('quizSelect');
+                            setAnswers((prev) => ({ ...prev, [q.id]: opt }));
+                          }}
+                          className={`text-left px-4 py-3 text-xs rounded-[var(--aero-radius-lg)] border aero-transition aero-focus-ring active:scale-[0.99] motion-reduce:active:scale-100 cursor-pointer disabled:cursor-default ${style}`}
                         >
                           {opt}
                         </button>
@@ -265,28 +358,29 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
                     })}
                   </div>
                 ) : (
-                  <input
-                    type="text"
-                    disabled={!!submittedResult}
-                    value={userVal}
-                    onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                    placeholder="Type your exact engineering answer..."
-                    className="w-full max-w-md px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-sky-600"
-                  />
+                  <div className="max-w-md">
+                    <AeroInput
+                      type="text"
+                      disabled={!!submittedResult}
+                      value={userVal}
+                      onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                      placeholder="Type your exact engineering answer..."
+                    />
+                  </div>
                 )}
 
                 {submittedResult && (
                   <div
-                    className={`p-3.5 rounded-xl border text-xs flex items-start gap-2 ${
+                    className={`p-3.5 rounded-[var(--aero-radius-lg)] border text-xs flex items-start gap-2.5 ${
                       isCorrect
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                        : 'bg-rose-50 border-rose-200 text-rose-900'
+                        ? 'bg-[var(--aero-success-soft)] border-[var(--aero-success-border)] text-[var(--aero-success-text)]'
+                        : 'bg-[var(--aero-error-soft)] border-[var(--aero-error-border)] text-[var(--aero-error-text)]'
                     }`}
                   >
                     {isCorrect ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                     ) : (
-                      <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     )}
                     <div>
                       <span className="font-semibold">
@@ -296,112 +390,138 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
                     </div>
                   </div>
                 )}
-              </div>
+              </AeroPanel>
             );
           })}
         </div>
 
         {!submittedResult && (
           <div className="flex justify-end">
-            <button
-              onClick={handleSubmitQuiz}
-              className="px-6 py-3 bg-sky-600 text-white text-sm font-medium rounded-xl hover:bg-sky-700 transition-colors cursor-pointer"
-            >
+            <AeroButton variant="accent" size="lg" onClick={handleSubmitQuiz}>
               Submit Assessment &amp; Grade
-            </button>
+            </AeroButton>
           </div>
         )}
-      </div>
+      </motion.div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Quiz &amp; Examination Centre
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Objective quizzes, image/component identification, technical scenarios, and timed mock examinations.
-          </p>
-        </div>
+    <div className="aero-section-stack">
+      <AeroPageHeader
+        theme="quiz"
+        eyebrow="ASSESSMENT ARENA"
+        title="Quiz & Examination Centre"
+        description="Objective quizzes, image/component identification, technical scenarios, and timed mock examinations."
+        backdropImageUrl={AERO_SECTION_THEME_BACKDROPS.quiz.photoUrl}
+        backdropAlt={AERO_SECTION_THEME_BACKDROPS.quiz.alt}
+        actions={
+          <label className="inline-flex items-center gap-2 text-xs text-violet-100 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={randomizeOrder}
+              onChange={(e) => setRandomizeOrder(e.target.checked)}
+              className="accent-amber-400"
+            />
+            Randomize question order
+          </label>
+        }
+      />
 
-        <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={randomizeOrder}
-            onChange={(e) => setRandomizeOrder(e.target.checked)}
-            className="accent-sky-600"
-          />
-          Randomize question order
-        </label>
-      </div>
-
-      {/* Quiz Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {quizzes.map((quiz) => {
           const totalMarks = quiz.questions.reduce((acc, q) => acc + q.marks, 0);
+          const bestAttempt = bestAttemptByQuizId.get(quiz.id);
           return (
-            <div
+            <AeroPanel
               key={quiz.id}
-              className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-4"
+              interactive
+              padding="default"
+              className="flex flex-col justify-between gap-4"
             >
-              <div>
-                <div className="text-xs font-medium text-sky-700">
-                  {quiz.category} · {quiz.difficulty} {quiz.isExam ? '· Full Mock Exam' : ''}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <AeroMetadataLine
+                    items={[
+                      <span key="cat" className="text-[var(--aero-accent-text)] font-medium">
+                        {quiz.category}
+                      </span>,
+                      quiz.difficulty,
+                    ]}
+                  />
+                  {quiz.isExam && <AeroStatusBadge tone="engineering" label="Full Mock Exam" />}
                 </div>
-                <h2 className="text-lg font-display font-semibold text-slate-900 mt-1">
-                  {quiz.title}
-                </h2>
-                <div className="text-xs text-slate-500 mt-2 tabular-nums">
-                  {quiz.questions.length} questions · {totalMarks} marks · {quiz.timeLimitMin} min countdown
-                </div>
+                <h2 className="aero-section-title text-[var(--aero-text-primary)]">{quiz.title}</h2>
+                <AeroMetadataLine
+                  className="font-mono tabular-nums pt-0.5"
+                  items={[
+                    `${quiz.questions.length} questions`,
+                    `${totalMarks} marks`,
+                    `${quiz.timeLimitMin} min countdown`,
+                  ]}
+                />
+                {bestAttempt && (
+                  <div className="text-[11px] font-mono tabular-nums text-[var(--aero-success-text)]">
+                    Best: {bestAttempt.score}/{bestAttempt.totalMarks} ({bestAttempt.percentage}%) · Retake improves XP only if score increases
+                  </div>
+                )}
               </div>
 
-              <button
+              <AeroButton
+                variant={quiz.questions.length === 0 ? 'secondary' : 'primary'}
+                size="md"
+                fullWidth
+                disabled={quiz.questions.length === 0}
                 onClick={() => startQuiz(quiz)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#0B192C] text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+                leftIcon={<Play className="w-3.5 h-3.5" />}
               >
-                <Play className="w-3.5 h-3.5" />
-                Start {quiz.isExam ? 'Examination' : 'Quiz'}
-              </button>
-            </div>
+                {quiz.questions.length === 0
+                  ? 'No Persisted Questions'
+                  : bestAttempt
+                    ? `Practice Retake (${quiz.isExam ? 'Exam' : 'Quiz'})`
+                    : `Start ${quiz.isExam ? 'Examination' : 'Quiz'}`}
+              </AeroButton>
+            </AeroPanel>
           );
         })}
       </div>
 
-      {/* Quiz History */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">Recorded Quiz &amp; Exam History</h2>
+      <AeroPanel padding="default" className="space-y-4">
+        <h2 className="aero-section-title text-[var(--aero-text-primary)]">
+          Recorded Quiz &amp; Exam History
+        </h2>
         {recentHistory.length === 0 ? (
-          <div className="text-xs text-slate-500 py-4 text-center">
+          <div className="text-xs text-[var(--aero-text-muted)] py-6 text-center">
             No attempts recorded yet. Select any assessment above to begin.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2.5 pr-4 font-medium">Assessment</th>
-                  <th className="py-2.5 px-4 font-medium">Category</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Marks</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Score %</th>
-                  <th className="py-2.5 pl-4 font-medium text-right">Duration</th>
+                <tr className="border-b border-[var(--aero-border)] text-[var(--aero-text-muted)]">
+                  <th className="py-2.5 pr-4 font-semibold">Assessment</th>
+                  <th className="py-2.5 px-4 font-semibold">Category</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Marks</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Score %</th>
+                  <th className="py-2.5 pl-4 font-semibold text-right">Duration</th>
                 </tr>
               </thead>
               <tbody>
                 {recentHistory.map((item) => (
-                  <tr key={item.id} className="border-b border-slate-100">
-                    <td className="py-3 pr-4 font-medium text-slate-900">{item.quizTitle}</td>
-                    <td className="py-3 px-4 text-slate-600">{item.category}</td>
-                    <td className="py-3 px-4 text-right font-mono-num">
+                  <tr key={item.id} className="border-b border-[var(--aero-border-subtle)]">
+                    <td className="py-3 pr-4 font-medium text-[var(--aero-text-primary)]">
+                      {item.quizTitle}
+                    </td>
+                    <td className="py-3 px-4 text-[var(--aero-text-secondary)]">
+                      {item.category}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[var(--aero-text-secondary)]">
                       {item.score}/{item.totalMarks}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono-num font-semibold text-sky-700">
+                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[var(--aero-accent-text)]">
                       {item.percentage}%
                     </td>
-                    <td className="py-3 pl-4 text-right font-mono-num text-slate-500">
+                    <td className="py-3 pl-4 text-right font-mono tabular-nums text-[var(--aero-text-muted)]">
                       {Math.round(item.timeTakenSec / 60)}m {item.timeTakenSec % 60}s
                     </td>
                   </tr>
@@ -410,7 +530,7 @@ export const QuizCentreView: React.FC<QuizCentreViewProps> = ({
             </table>
           </div>
         )}
-      </div>
+      </AeroPanel>
     </div>
   );
 };

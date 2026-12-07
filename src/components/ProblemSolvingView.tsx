@@ -1,14 +1,29 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Calculator,
   CheckCircle2,
   XCircle,
   Eye,
   EyeOff,
-  RotateCcw,
+  SlidersHorizontal,
 } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { ENGINEERING_PROBLEMS } from '../data/curriculum';
+import { aeroAudio } from '../lib/audio';
 import { DifficultyLevel, EngineeringProblem, ProblemAttempt } from '../types/aerolearn';
+import {
+  AERO_MOTION,
+  AeroAnimatedNumber,
+  AeroButton,
+  AeroCelebrationBurst,
+  AeroEmptyState,
+  AeroInput,
+  AeroMetadataLine,
+  AeroPageHeader,
+  AeroPanel,
+  AeroReveal,
+  AeroSelect,
+  AeroTabs,
+} from './ui';
 
 interface ProblemSolvingViewProps {
   problemAttempts: ProblemAttempt[];
@@ -16,7 +31,7 @@ interface ProblemSolvingViewProps {
   onRecordAttempt: (attempt: Omit<ProblemAttempt, 'id' | 'userId' | 'createdAt'>) => void;
 }
 
-const PROBLEM_CATEGORIES = [
+export const PROBLEM_CATEGORIES = [
   'All',
   'Basic Mathematics',
   'Engineering Mathematics',
@@ -30,49 +45,124 @@ const PROBLEM_CATEGORIES = [
   'Unit Conversion',
 ];
 
+export function resolveProblemCategoryFilter(inputCategory?: string): string {
+  const raw = (inputCategory || '').trim();
+  if (!raw || raw.toLowerCase() === 'all') return 'All';
+
+  const exact = PROBLEM_CATEGORIES.find(
+    (cat) => cat.toLowerCase() === raw.toLowerCase()
+  );
+  if (exact) return exact;
+
+  const lower = raw.toLowerCase();
+  if (
+    /gas turbine|propulsion|jet|turbofan|turbojet|turboprop|turboshaft|compressor|combustor|nozzle|thrust|brayton|egt|spool|apu|bypass/.test(
+      lower
+    )
+  ) {
+    return 'Gas Turbine Performance';
+  }
+  if (/electrical|avionics|400\s*hz|generator|ohm|circuit|bus|reactance|impedance|voltage|current/.test(lower)) {
+    return 'Electrical Calculations';
+  }
+  if (/thermo|enthalpy|entropy|heat|carnot|otto|specific heat|joule/.test(lower)) {
+    return 'Thermodynamics';
+  }
+  if (/fluid|bernoulli|venturi|mach|airflow|dynamic pressure|continuity|mass flow/.test(lower)) {
+    return 'Fluid Mechanics';
+  }
+  if (/weight|balance|cg|center of gravity|centre of gravity|moment|datum|structure|arm|station/.test(lower)) {
+    return 'Aircraft Weight and Balance';
+  }
+  if (/pressure|temperature|isa|altitude|barometric|kelvin|boyle|charles/.test(lower)) {
+    return 'Pressure and Temperature';
+  }
+  if (/unit|conversion|knot|psi|pascal|fahrenheit|rankine/.test(lower)) {
+    return 'Unit Conversion';
+  }
+  if (/engineering math|calculus|trigonometry|logarithm|vector/.test(lower)) {
+    return 'Engineering Mathematics';
+  }
+  if (/basic math|ratio|percentage|fraction|algebra/.test(lower)) {
+    return 'Basic Mathematics';
+  }
+  if (
+    /mechanical|maintenance|inspection|piston|torque|fod|corrosion|oil|lubrication|ignition|fire|human factors|safety|gear|lever/.test(
+      lower
+    )
+  ) {
+    return 'Mechanical Principles';
+  }
+
+  return 'All';
+}
+
 export const ProblemSolvingView: React.FC<ProblemSolvingViewProps> = ({
   problemAttempts,
   initialCategory = 'All',
   onRecordAttempt,
 }) => {
-  const [categoryFilter, setCategoryFilter] = useState<string>(initialCategory);
+  const prefersReducedMotion = useReducedMotion();
+  const [categoryFilter, setCategoryFilter] = useState<string>(() =>
+    resolveProblemCategoryFilter(initialCategory)
+  );
+
+  useEffect(() => {
+    setCategoryFilter(resolveProblemCategoryFilter(initialCategory));
+  }, [initialCategory]);
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | DifficultyLevel>('All');
   const [selectedProblemId, setSelectedProblemId] = useState<string>(ENGINEERING_PROBLEMS[0].id);
   const [answerInput, setAnswerInput] = useState('');
   const [showSolution, setShowSolution] = useState(false);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; message: string } | null>(null);
-
-  // Interactive Engineering Calculator state
-  const [calcExpr, setCalcExpr] = useState('');
-  const [calcResult, setCalcResult] = useState<string>('0');
+  const [celebrateKey, setCelebrateKey] = useState(0);
 
   const filteredProblems = useMemo(() => {
+    const normalizedFilter = categoryFilter.trim().toLowerCase();
     return ENGINEERING_PROBLEMS.filter((p) => {
       const catOk =
         categoryFilter === 'All' ||
-        p.category.toLowerCase().includes(categoryFilter.toLowerCase()) ||
-        categoryFilter.toLowerCase().includes(p.category.toLowerCase().split(' ')[0]);
+        p.category.trim().toLowerCase() === normalizedFilter;
       const diffOk = difficultyFilter === 'All' || p.difficulty === difficultyFilter;
       return catOk && diffOk;
     });
   }, [categoryFilter, difficultyFilter]);
 
-  const activeProblem: EngineeringProblem = useMemo(
+  const activeProblem: EngineeringProblem | null = useMemo(
     () =>
       filteredProblems.find((p) => p.id === selectedProblemId) ||
       filteredProblems[0] ||
-      ENGINEERING_PROBLEMS[0],
+      null,
     [filteredProblems, selectedProblemId]
   );
 
-  const solvedCount = useMemo(
-    () => problemAttempts.filter((a) => a.isCorrect).length,
+  useEffect(() => {
+    const stillVisible = filteredProblems.some((p) => p.id === selectedProblemId);
+    if (!stillVisible) {
+      setSelectedProblemId(filteredProblems[0]?.id ?? '');
+      setAnswerInput('');
+      setShowSolution(false);
+      setFeedback(null);
+    }
+  }, [filteredProblems, selectedProblemId]);
+
+  const solvedProblemIds = useMemo(
+    () => new Set(problemAttempts.filter((a) => a.isCorrect).map((a) => a.problemId)),
     [problemAttempts]
   );
+  const attemptedProblemIds = useMemo(
+    () => new Set(problemAttempts.map((a) => a.problemId)),
+    [problemAttempts]
+  );
+  const solvedCount = solvedProblemIds.size;
   const accuracyPct =
-    problemAttempts.length > 0 ? Math.round((solvedCount / problemAttempts.length) * 100) : 0;
+    attemptedProblemIds.size > 0
+      ? Math.min(100, Math.round((solvedCount / attemptedProblemIds.size) * 100))
+      : 0;
+  const isActiveProblemSolved = activeProblem ? solvedProblemIds.has(activeProblem.id) : false;
 
   const handleSelectProblem = (prob: EngineeringProblem) => {
+    aeroAudio.playUiSound('card');
     setSelectedProblemId(prob.id);
     setAnswerInput('');
     setShowSolution(false);
@@ -81,8 +171,10 @@ export const ProblemSolvingView: React.FC<ProblemSolvingViewProps> = ({
 
   const handleSubmitAnswer = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeProblem) return;
     const numericVal = parseFloat(answerInput.replace(/,/g, '').trim());
     if (Number.isNaN(numericVal)) {
+      aeroAudio.playUiSound('error');
       setFeedback({
         isCorrect: false,
         message: 'Please enter a valid numeric value.',
@@ -92,6 +184,23 @@ export const ProblemSolvingView: React.FC<ProblemSolvingViewProps> = ({
 
     const diff = Math.abs(numericVal - activeProblem.numericAnswer);
     const isCorrect = diff <= activeProblem.tolerance;
+
+    if (isCorrect) {
+      setCelebrateKey((k) => k + 1);
+      aeroAudio.playUiSound('quizCorrect');
+    } else {
+      aeroAudio.playUiSound('quizWrong');
+    }
+
+    if (isActiveProblemSolved) {
+      setFeedback({
+        isCorrect,
+        message: isCorrect
+          ? `Correct! Verified in Practice Mode (${numericVal} ${activeProblem.unit} matches ${activeProblem.numericAnswer} ${activeProblem.unit}). +45 XP already claimed for this problem.`
+          : `Practice check: your entry (${numericVal} ${activeProblem.unit}) differs from the expected value. Review the solution below.`,
+      });
+      return;
+    }
 
     setFeedback({
       isCorrect,
@@ -109,114 +218,111 @@ export const ProblemSolvingView: React.FC<ProblemSolvingViewProps> = ({
     });
   };
 
-  const evaluateCalc = (expr: string) => {
-    try {
-      const sanitized = expr
-        .replace(/π/g, 'Math.PI')
-        .replace(/pi/gi, 'Math.PI')
-        .replace(/sqrt\(/gi, 'Math.sqrt(')
-        .replace(/\^/g, '**');
-      if (!/^[0-9+\-*/().\sMathPIsqrt*]+$/.test(sanitized)) {
-        setCalcResult('Invalid syntax');
-        return;
-      }
-      const val = Function(`"use strict"; return (${sanitized})`)();
-      if (typeof val === 'number' && Number.isFinite(val)) {
-        setCalcResult(Number(val.toFixed(4)).toString());
-      } else {
-        setCalcResult('Error');
-      }
-    } catch {
-      setCalcResult('Error');
-    }
-  };
-
   return (
-    <div className="space-y-6">
+    <div className="aero-section-stack">
+      <AeroCelebrationBurst triggerKey={celebrateKey} />
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
-            Engineering Problem Solving Lab
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Practise weight &amp; balance, gas turbine thermodynamics, fluid mechanics, and 400 Hz electrical calculations.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-4 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-xs">
-          <div>
-            <span className="text-slate-500">Attempts:</span>{' '}
-            <span className="font-mono-num font-semibold text-slate-900">
-              {problemAttempts.length}
-            </span>
-          </div>
-          <span aria-hidden="true" className="text-slate-300">|</span>
-          <div>
-            <span className="text-slate-500">Solved:</span>{' '}
-            <span className="font-mono-num font-semibold text-emerald-700">{solvedCount}</span>
-          </div>
-          <span aria-hidden="true" className="text-slate-300">|</span>
-          <div>
-            <span className="text-slate-500">Accuracy:</span>{' '}
-            <span className="font-mono-num font-semibold text-sky-700">{accuracyPct}%</span>
-          </div>
-        </div>
-      </div>
+      <AeroPageHeader
+        theme="activities"
+        eyebrow="APPLIED AEROSPACE CALCULATIONS"
+        title="Engineering Problem Solving Lab"
+        description="Practise weight & balance, gas turbine thermodynamics, fluid mechanics, and 400 Hz electrical calculations."
+        actions={
+          <AeroPanel padding="compact" className="flex items-center gap-4 text-xs !py-2.5">
+            <div>
+              <span className="text-[var(--aero-text-muted)]">Attempts:</span>{' '}
+              <span className="font-mono tabular-nums font-semibold text-[var(--aero-text-primary)]">
+                <AeroAnimatedNumber value={problemAttempts.length} />
+              </span>
+            </div>
+            <span aria-hidden="true" className="text-[var(--aero-border-strong)]">|</span>
+            <div>
+              <span className="text-[var(--aero-text-muted)]">Solved:</span>{' '}
+              <span className="font-mono tabular-nums font-semibold text-[var(--aero-success-text)]">
+                <AeroAnimatedNumber value={solvedCount} />
+              </span>
+            </div>
+            <span aria-hidden="true" className="text-[var(--aero-border-strong)]">|</span>
+            <div>
+              <span className="text-[var(--aero-text-muted)]">Accuracy:</span>{' '}
+              <span className="font-mono tabular-nums font-semibold text-[var(--aero-accent-text)]">
+                <AeroAnimatedNumber value={accuracyPct} format={(n) => `${Math.round(n)}%`} />
+              </span>
+            </div>
+          </AeroPanel>
+        }
+      />
 
       {/* Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <select
+        <AeroSelect
+          aria-label="Filter by engineering category"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700 max-w-xs"
+          className="sm:w-72 text-xs"
         >
           {PROBLEM_CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {c === 'All' ? 'All 10 Engineering Categories' : c}
             </option>
           ))}
-        </select>
+        </AeroSelect>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
-          {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
-            <button
-              key={lvl}
-              onClick={() => setDifficultyFilter(lvl)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                difficultyFilter === lvl
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {lvl}
-            </button>
-          ))}
-        </div>
+        <AeroTabs
+          ariaLabel="Filter by difficulty"
+          value={difficultyFilter}
+          onChange={setDifficultyFilter}
+          items={[
+            { id: 'All', label: 'All' },
+            { id: 'Beginner', label: 'Beginner' },
+            { id: 'Intermediate', label: 'Intermediate' },
+            { id: 'Advanced', label: 'Advanced' },
+          ]}
+        />
       </div>
 
-      {/* Main Split: Problem List + Workspace & Calculator */}
+      {/* Main Split: Problem List + Workspace */}
+      {filteredProblems.length === 0 || !activeProblem ? (
+        <AeroEmptyState
+          icon={<SlidersHorizontal className="w-6 h-6" />}
+          title="No problems match the selected filters"
+          description={`No engineering calculation drills found for "${categoryFilter}" at "${difficultyFilter}" difficulty.`}
+          action={
+            <AeroButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setCategoryFilter('All');
+                setDifficultyFilter('All');
+              }}
+            >
+              Reset Problem Filters
+            </AeroButton>
+          }
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left List */}
-        <div className="lg:col-span-4 space-y-2.5">
+        <div className="lg:col-span-4 space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
           {filteredProblems.map((prob) => {
             const isSelected = prob.id === activeProblem.id;
             const solved = problemAttempts.some((a) => a.problemId === prob.id && a.isCorrect);
             return (
               <button
                 key={prob.id}
+                type="button"
                 onClick={() => handleSelectProblem(prob)}
-                className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer ${
+                className={`w-full text-left p-3.5 rounded-[var(--aero-radius-xl)] border aero-transition aero-focus-ring cursor-pointer ${
                   isSelected
-                    ? 'bg-[#0B192C] text-white border-[#0B192C]'
-                    : 'bg-white text-slate-900 border-slate-200 hover:border-sky-400'
+                    ? 'bg-[image:var(--aero-gradient-navy)] text-white border-[#1E3352] dark:border-[#38BDF8] shadow-[var(--aero-shadow-md)]'
+                    : 'bg-[var(--aero-surface)] text-[var(--aero-text-primary)] border-[var(--aero-border)] hover:border-[var(--aero-secondary)] shadow-[var(--aero-shadow-sm)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`text-[11px] ${isSelected ? 'text-sky-300' : 'text-sky-700'}`}>
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className={isSelected ? 'text-sky-300 font-medium' : 'text-[var(--aero-accent-text)] font-medium'}>
                     {prob.category}
                   </span>
-                  <span className={`text-[11px] ${isSelected ? 'text-slate-300' : 'text-slate-500'}`}>
+                  <span className={isSelected ? 'text-slate-300' : 'text-[var(--aero-text-muted)]'}>
                     {prob.difficulty}
                   </span>
                 </div>
@@ -224,7 +330,7 @@ export const ProblemSolvingView: React.FC<ProblemSolvingViewProps> = ({
                   <span className="truncate">{prob.title}</span>
                   {solved && (
                     <CheckCircle2
-                      className={`w-4 h-4 shrink-0 ${isSelected ? 'text-emerald-300' : 'text-emerald-600'}`}
+                      className={`w-4 h-4 shrink-0 ${isSelected ? 'text-emerald-300' : 'text-[var(--aero-success)]'}`}
                     />
                   )}
                 </div>
@@ -233,162 +339,135 @@ export const ProblemSolvingView: React.FC<ProblemSolvingViewProps> = ({
           })}
         </div>
 
-        {/* Center/Right Problem Workspace + Calculator */}
+        {/* Center/Right Problem Workspace */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
-              <div>
-                <div className="text-xs text-sky-700 font-medium">
-                  {activeProblem.category} · {activeProblem.difficulty}
+          <AeroPanel padding="spacious" className="space-y-5">
+            <motion.div
+              key={activeProblem.id}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: AERO_MOTION.easings.settle }}
+              className="space-y-5"
+            >
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--aero-border)]">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AeroMetadataLine
+                    items={[
+                      <span key="cat" className="text-[var(--aero-accent-text)] font-medium">
+                        {activeProblem.category}
+                      </span>,
+                      activeProblem.difficulty,
+                    ]}
+                  />
+                  {isActiveProblemSolved && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--aero-radius-sm)] bg-[var(--aero-success-soft)] border border-[var(--aero-success-border)] text-[11px] font-mono tabular-nums font-semibold text-[var(--aero-success-text)]">
+                      Solved · +45 XP Claimed
+                    </span>
+                  )}
                 </div>
-                <h2 className="text-xl font-display font-semibold text-slate-900 mt-0.5">
+                <h2 className="aero-page-title text-[var(--aero-text-primary)]">
                   {activeProblem.title}
                 </h2>
               </div>
-              <button
+              <AeroButton
+                variant="secondary"
+                size="sm"
                 onClick={() => setShowSolution((s) => !s)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
+                leftIcon={showSolution ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               >
-                {showSolution ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 {showSolution ? 'Hide Solution' : 'Show Solution'}
-              </button>
+              </AeroButton>
             </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed">{activeProblem.statement}</p>
+            <p className="text-sm text-[var(--aero-text-secondary)] leading-relaxed">
+              {activeProblem.statement}
+            </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                <div className="text-xs font-semibold text-slate-900">Given Information</div>
+              <AeroPanel variant="subtle" padding="compact" className="space-y-1.5">
+                <div className="text-xs font-semibold text-[var(--aero-text-primary)]">
+                  Given Information
+                </div>
                 {activeProblem.givenInfo.map((g) => (
-                  <div key={g} className="text-xs font-mono-num text-slate-700">
+                  <div key={g} className="text-xs font-mono tabular-nums text-[var(--aero-text-secondary)]">
                     • {g}
                   </div>
                 ))}
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div className="text-xs font-semibold text-slate-900">Required Calculation</div>
-                <p className="text-xs text-slate-700">{activeProblem.requiredCalc}</p>
-                <div className="p-2 rounded-lg bg-[#0B192C] text-sky-200 font-mono-num text-xs">
+              </AeroPanel>
+              <AeroPanel variant="subtle" padding="compact" className="space-y-2">
+                <div className="text-xs font-semibold text-[var(--aero-text-primary)]">
+                  Required Calculation
+                </div>
+                <p className="text-xs text-[var(--aero-text-secondary)]">
+                  {activeProblem.requiredCalc}
+                </p>
+                <div className="p-2.5 rounded-[var(--aero-radius-md)] bg-[#0B192C] dark:bg-[#06101E] border border-[#1E3352] dark:border-[#2C4870] text-sky-200 font-mono text-xs">
                   {activeProblem.formula}
                 </div>
-              </div>
+              </AeroPanel>
             </div>
 
             {/* Answer Form */}
             <form onSubmit={handleSubmitAnswer} className="flex flex-col sm:flex-row gap-3 pt-1">
-              <div className="flex-1 flex items-center border border-slate-300 rounded-xl overflow-hidden focus-within:border-sky-600">
-                <input
+              <div className="flex-1">
+                <AeroInput
                   type="text"
                   value={answerInput}
                   onChange={(e) => setAnswerInput(e.target.value)}
                   placeholder={`Enter numeric answer (${activeProblem.unit})`}
-                  className="flex-1 px-4 py-2.5 text-sm font-mono-num focus:outline-none"
+                  unit={activeProblem.unit}
                 />
-                <span className="px-3.5 py-2.5 bg-slate-100 text-xs font-mono-num text-slate-600 border-l border-slate-200">
-                  {activeProblem.unit}
-                </span>
               </div>
-              <button
-                type="submit"
-                className="px-5 py-2.5 bg-sky-600 text-white text-sm font-medium rounded-xl hover:bg-sky-700 transition-colors cursor-pointer shrink-0"
-              >
+              <AeroButton type="submit" variant="accent" size="md">
                 Verify Answer
-              </button>
+              </AeroButton>
             </form>
 
-            {feedback && (
-              <div
-                className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
-                  feedback.isCorrect
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-900'
-                }`}
-              >
-                {feedback.isCorrect ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                )}
-                <span>{feedback.message}</span>
-              </div>
-            )}
+            <AeroReveal show={!!feedback}>
+              {feedback && (
+                <div
+                  role="status"
+                  className={`p-3.5 rounded-[var(--aero-radius-lg)] border text-xs flex items-start gap-2.5 ${
+                    feedback.isCorrect
+                      ? 'bg-[var(--aero-success-soft)] border-[var(--aero-success-border)] text-[var(--aero-success-text)]'
+                      : 'bg-[var(--aero-error-soft)] border-[var(--aero-error-border)] text-[var(--aero-error-text)]'
+                  }`}
+                >
+                  {feedback.isCorrect ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{feedback.message}</span>
+                </div>
+              )}
+            </AeroReveal>
 
-            {showSolution && (
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="text-xs font-semibold text-slate-900">Step-by-Step Solution</div>
-                <ol className="space-y-1.5 list-decimal list-inside text-xs text-slate-700 font-mono-num">
+            <AeroReveal show={showSolution}>
+              <AeroPanel variant="subtle" padding="compact" className="space-y-2.5">
+                <div className="text-xs font-semibold text-[var(--aero-text-primary)]">
+                  Step-by-Step Solution
+                </div>
+                <ol className="space-y-1.5 list-decimal list-inside text-xs text-[var(--aero-text-secondary)] font-mono">
                   {activeProblem.steps.map((st, idx) => (
                     <li key={idx}>{st}</li>
                   ))}
                 </ol>
-                <div className="pt-2 border-t border-slate-200 text-xs text-slate-700">
-                  <span className="font-semibold">Final Answer:</span>{' '}
-                  <span className="font-mono-num font-semibold text-sky-800">
+                <div className="pt-2.5 border-t border-[var(--aero-border)] text-xs text-[var(--aero-text-secondary)]">
+                  <span className="font-semibold text-[var(--aero-text-primary)]">Final Answer:</span>{' '}
+                  <span className="font-mono tabular-nums font-semibold text-[var(--aero-accent-text)]">
                     {activeProblem.numericAnswer} {activeProblem.unit}
                   </span>{' '}
                   — {activeProblem.explanation}
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Interactive Engineering Calculator */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <Calculator className="w-4 h-4 text-sky-600" />
-                Engineering Scientific Calculator
-              </div>
-              <span className="text-xs text-slate-500">
-                Supports +, -, *, /, ^, sqrt(), pi
-              </span>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input
-                type="text"
-                value={calcExpr}
-                onChange={(e) => setCalcExpr(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') evaluateCalc(calcExpr);
-                }}
-                placeholder="e.g. 288 * (16 ^ 0.2857)"
-                className="flex-1 px-3.5 py-2 text-sm font-mono-num border border-slate-200 rounded-lg focus:outline-none focus:border-sky-600"
-              />
-              <button
-                type="button"
-                onClick={() => evaluateCalc(calcExpr)}
-                className="px-4 py-2 text-xs font-medium bg-[#0B192C] text-white rounded-lg hover:bg-slate-800 cursor-pointer"
-              >
-                Compute
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCalcExpr('');
-                  setCalcResult('0');
-                }}
-                className="px-3 py-2 text-xs font-medium border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 cursor-pointer"
-                title="Clear"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between px-3.5 py-2 bg-slate-900 text-sky-300 rounded-lg font-mono-num text-sm">
-              <span className="text-xs text-slate-400">Result</span>
-              <button
-                type="button"
-                onClick={() => setAnswerInput(calcResult)}
-                className="hover:underline cursor-pointer"
-                title="Click to copy result into answer input"
-              >
-                {calcResult} (click to paste)
-              </button>
-            </div>
-          </div>
+              </AeroPanel>
+            </AeroReveal>
+            </motion.div>
+          </AeroPanel>
         </div>
       </div>
+      )}
     </div>
   );
 };

@@ -1,24 +1,49 @@
-# Security Specification — AEROLEARN Firestore Rules
+# Security Specification — AEROLEARN Firestore Rules & Backend Auth (A2.3.2)
 
-## 1. Data Invariants
-1. A `UserProfile` document at `/users/{userId}` can only be read by its owner or an Admin, preventing PII (email) leaks.
-2. Self-registration cannot assign `'admin'` or `'lecturer'` roles; non-privileged users must initialize `role == 'student'`.
-3. `QuizAttempt`, `ProblemAttempt`, `InspectionReport`, and `PlannerTask` documents must belong to `request.auth.uid` (`userId == request.auth.uid`) and cannot be reassigned on update.
-4. `LeaderboardEntry` contains zero PII (no email/phone) and can only be updated by its owner for own XP/marks or by an Admin.
-5. `CustomChapter` and `CustomQuiz` writes require trusted Lecturer or Admin status.
-6. Announcements (`isAnnouncement == true`) in `ForumPost` can only be authored by Lecturers or Admins.
-7. All `createdAt` and `updatedAt` timestamps must match `request.time`.
+## 1. Runtime & Database Architecture
+- Client SDK (`src/lib/firebase.ts`) and Server Admin SDK (`server/auth.ts`) must both target the named Firestore database `ai-studio-28c627b8-1da8-4aa4-99f7-0ef69b04aef5` (`firebase-applet-config.json`).
+- Privileged backend routes (`verifyUserMembership`, `getUserFullMembershipDetails`) must fail closed on Firestore errors or missing permissions (`503` when Admin SDK Firestore IAM is unavailable on Starter Tier), never synthesize fallback `'approved'` roles, and require `email_verified == true` before honoring super-admin email checks.
+- On Starter Tier without Admin SDK Firestore IAM, Firestore Security Rules serve as the authoritative runtime enforcement boundary for client database operations; XP and Career Rank calculations remain non-authoritative study-progress indicators.
 
-## 2. Dirty Dozen Attack Payloads (Must Return PERMISSION_DENIED)
+## 2. Data & Authorization Invariants
+1. **Verified Identity**: All Firestore writes require `request.auth != null && request.auth.token.email_verified == true` and valid document IDs (`^[a-zA-Z0-9_\-]+$`, max 128 chars).
+2. **Role & Institution Scoping (`institutionMemberships/{uid}_{institutionId}`)**:
+   - Supported roles: `['student', 'lecturer', 'institution_admin', 'super_admin', 'admin']`.
+   - `institution_admin` and `lecturer` privileges are scoped strictly to approved `institutionMemberships` (or matching `institutionId` on legacy `/admins` and `/lecturers` grants); only `super_admin` (`aliffgamerr@gmail.com` with `email_verified == true` or `/superAdmins/{uid}`) holds cross-institution access.
+   - `institution_admin` cannot escalate any user to `super_admin` or `admin` outside their institution.
+3. **Profile Protection**:
+   - Self-registration initializes `role == 'student'` (unless already `isSuperAdmin()`).
+   - After profile creation, students cannot self-modify `role`, `university`, `course`, `semester`, `studentId`, or an already-assigned `institutionId`. Campus, programme, or role changes must be submitted via `registrationRequests` (`status == 'pending'`) and approved by an authorized admin.
+4. **Private Communications & Records**:
+   - `directMessages` are readable (`get` and `list`) ONLY by `request.auth.uid in resource.data.participants`. Super-admin/bootstrapped-admin `list` bypass is removed.
+   - `plannerTasks` are private to `userId == request.auth.uid`.
+   - `quizAttempts`, `problemAttempts`, and `inspectionReports` are immutable (`update: if false`) and readable only by the owning student, same-institution approved lecturers/admins, or `super_admin`.
+5. **Leaderboard Privacy & XP Guardrails**:
+   - Global cross-institution leaderboard visibility is OFF by default (`leaderboardOptIn: false` / `isPublicOptIn: false`).
+   - `leaderboard` `list` queries are restricted to the caller's own entry, same-institution entries (`institutionId`), explicitly opted-in entries (`isPublicOptIn == true`), or `super_admin`.
+   - Self-updates on `leaderboard/{userId}` cannot alter `studentId`, `university`, `course`, or an assigned `institutionId`, and XP jumps per update are bounded (`<= existing().xp + 5000`).
+6. **Custom Content & Full Quiz Persistence**:
+   - `customChapters` and `customQuizzes` creation requires verified same-institution lecturer/admin status.
+   - `customChapters` and `customQuizzes` `update` and `delete` are restricted to the original `authorId`, same-institution admin, or `super_admin` (preventing cross-institution tampering).
+   - `customQuizzes` persists full bounded `questions` arrays (`1..50` items) validated at the schema boundary.
+7. **Academic Operations & Immutable Audit Logs**:
+   - `institutions` writes require `super_admin`.
+   - `academicClasses`, `subjects`, `learningMaterials`, `assignments`, `assignmentSubmissions`, and `announcements` enforce institution-scoped read/write boundaries.
+   - `auditLogs` are append-only (`allow update, delete: if false`) and writable only by verified institution/super admins for their scope.
+8. **Timestamps & Collaborative Sessions**:
+   - All `createdAt` and `updatedAt` timestamps on write must equal `request.time`.
+   - `RepairSession` enforces at most 2 participants (`participantIds.size() <= 2`), isolates `host*` updates to `hostId` and `guest*` updates to `guestId`, and locks documents once `status == 'completed'`.
+
+## 3. Dirty Dozen+ Attack Payloads (Must Return PERMISSION_DENIED)
 1. **Unauthenticated read**: Unauthenticated client reading `/users/u1`.
-2. **Self-assigned Admin role**: Student creating `/users/u1` with `role: 'admin'`.
+2. **Self-assigned Admin / Institution Admin role**: Student creating `/users/u1` with `role: 'admin'` or `role: 'institution_admin'`.
 3. **Shadow field injection**: Creating `/users/u1` with extra `isVerified: true` field.
-4. **Cross-user PII read**: Student `u2` reading `/users/u1`.
-5. **Cross-user quiz spoofing**: Student `u2` creating `/quizAttempts/a1` with `userId: 'u1'`.
-6. **Score inflation / immutable field tamper**: Student updating `userId` or `createdAt` on `/quizAttempts/a1`.
-7. **Unauthorized role grant**: Student writing `/admins/u2`.
-8. **Student authoring official chapter**: Student creating `/customChapters/c1`.
-9. **Student posting lecturer announcement**: Student creating `/forumPosts/p1` with `isAnnouncement: true`.
-10. **ID poisoning**: Creating `/plannerTasks/<200-char-invalid-id>` or invalid characters.
-11. **Oversized payload DoS**: Creating `/inspectionReports/r1` with 5000-character `observations`.
-12. **Client timestamp spoofing**: Creating `/quizAttempts/a1` with backdated `createdAt`.
+4. **Cross-user / Cross-institution PII read**: Student `u2` (or admin of `utm`) reading `/users/u1` belonging to `pbs`.
+5. **Self-switching Campus / Matric ID**: Student updating `university`, `course`, `semester`, `studentId`, or `institutionId` on `/users/u1`.
+6. **Unapproved Lecturer / Admin Membership Self-Creation**: User creating `/institutionMemberships/u1_pbs` with `role: 'lecturer'` and `status: 'approved'`.
+7. **Direct Message Privacy Breach**: Admin or third-party user attempting `list` or `get` on `/directMessages` where `uid` is not in `participants`.
+8. **Cross-Institution Custom Content Tampering**: Lecturer from `utm` attempting `update` or `delete` on `/customQuizzes/q1` belonging to `pbs` (`authorId != uid`).
+9. **Leaderboard Mass Tampering / Cross-Campus Scraping**: Student updating `/leaderboard/u1` with `xp: 999999` or listing non-opted-in users from another institution.
+10. **Audit Log Tampering**: Any user or admin attempting `update` or `delete` on `/auditLogs/log1`.
+11. **ID Poisoning & Oversized Payloads**: Creating `/plannerTasks/<200-char-invalid-id>` or `/inspectionReports/r1` with 5000-character `observations`.
+12. **Client Timestamp Spoofing**: Creating `/quizAttempts/a1` or `/auditLogs/log1` with backdated `createdAt`.

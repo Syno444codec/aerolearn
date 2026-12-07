@@ -48,8 +48,39 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          navigateFallbackDenylist: [/^\/api\//, /^\/assets\/aircraft\//, /^\/assets\/video\//, /^\/draco\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['assets/aircraft/**', 'assets/video/**', 'draco/**'],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/aircraft\/.*\.(glb|gltf|bin|ktx2|png|jpe?g|webp)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'aerolearn-aircraft-assets-v1',
+                expiration: {
+                  maxEntries: 64,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/draco\/.*\.(js|wasm)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'aerolearn-draco-decoder-v1',
+                expiration: {
+                  maxEntries: 8,
+                  maxAgeSeconds: 60 * 60 * 24 * 180,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -81,8 +112,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
